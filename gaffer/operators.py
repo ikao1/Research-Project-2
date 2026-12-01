@@ -1,0 +1,209 @@
+"""Gaffer operators - GUI actions that drive nodes/rig."""
+
+import bpy
+from .nodes import ensure_world_nodes, apply_world_settings
+from .rig import ensure_rig, apply_rig
+from .presets import get_scenario
+from .color_grade import grade_from_image
+
+
+def _sync_scene_to_settings(scene):
+    s = scene.gaffer
+    apply_world_settings(scene, {
+        "strength": s.world_strength * s.intensity,
+        "color": s.world_color,
+        "env_mix": s.env_mix,
+        "contrast": s.contrast,
+        "rotation": s.world_rotation,
+    })
+    apply_rig(scene)
+
+
+class GAFFER_OT_build(bpy.types.Operator):
+    bl_idname = "gaffer.build"
+    bl_label = "Build/Refresh Gaffer"
+    bl_description = "Create or refresh the Gaffer world nodes and light rig"
+    bl_options = {'REGISTER', 'UNDO'}
+
+    def execute(self, context):
+        scene = context.scene
+        ensure_world_nodes(scene)
+        ensure_rig(context)
+        # apply current scenario
+        s = scene.gaffer
+        preset = get_scenario(s.scenario)
+        # trigger scenario update by assigning (calls update)
+        s.scenario = s.scenario
+        _sync_scene_to_settings(scene)
+        self.report({'INFO'}, "Gaffer rig and nodes ready")
+        return {'FINISHED'}
+
+
+class GAFFER_OT_apply_scenario(bpy.types.Operator):
+    bl_idname = "gaffer.apply_scenario"
+    bl_label = "Apply Scenario"
+    bl_description = "Apply the selected lighting scenario to nodes and rig"
+    bl_options = {'REGISTER', 'UNDO'}
+
+    scenario: bpy.props.StringProperty()
+
+    def execute(self, context):
+        s = context.scene.gaffer
+        s.scenario = self.scenario or s.scenario
+        return {'FINISHED'}
+
+
+class GAFFER_OT_save_scenario(bpy.types.Operator):
+    bl_idname = "gaffer.save_scenario"
+    bl_label = "Save Scenario"
+    bl_description = "Save current lighting settings to the scenario library"
+    bl_options = {'REGISTER', 'UNDO'}
+
+    name: bpy.props.StringProperty(name="Name", default="My Scenario")
+
+    def invoke(self, context, event):
+        return context.window_manager.invoke_props_dialog(self)
+
+    def execute(self, context):
+        s = context.scene.gaffer
+        item = s.saved_scenarios.add()
+        item.name = self.name.strip() or f"Scenario {len(s.saved_scenarios)}"
+        item.world_color = s.world_color
+        item.world_strength = s.world_strength
+        item.env_mix = s.env_mix
+        item.contrast = s.contrast
+        item.world_rotation = s.world_rotation
+        item.intensity = s.intensity
+        item.temperature = s.temperature
+        item.key_energy = s.key_energy
+        item.key_color = s.key_color
+        item.key_offset = s.key_offset
+        item.fill_energy = s.fill_energy
+        item.fill_color = s.fill_color
+        item.fill_offset = s.fill_offset
+        item.rim_energy = s.rim_energy
+        item.rim_color = s.rim_color
+        item.rim_offset = s.rim_offset
+        s.saved_index = len(s.saved_scenarios) - 1
+        self.report({'INFO'}, f"Saved scenario '{item.name}'")
+        return {'FINISHED'}
+
+
+class GAFFER_OT_load_scenario(bpy.types.Operator):
+    bl_idname = "gaffer.load_scenario"
+    bl_label = "Load Scenario"
+    bl_description = "Load selected saved scenario"
+    bl_options = {'REGISTER', 'UNDO'}
+
+    def execute(self, context):
+        s = context.scene.gaffer
+        if not s.saved_scenarios:
+            self.report({'WARNING'}, "No saved scenarios")
+            return {'CANCELLED'}
+        idx = min(s.saved_index, len(s.saved_scenarios) - 1)
+        item = s.saved_scenarios[idx]
+        s.world_color = item.world_color
+        s.world_strength = item.world_strength
+        s.env_mix = item.env_mix
+        s.contrast = item.contrast
+        s.world_rotation = item.world_rotation
+        s.intensity = item.intensity
+        s.temperature = item.temperature
+        s.key_energy = item.key_energy
+        s.key_color = item.key_color
+        s.key_offset = item.key_offset
+        s.fill_energy = item.fill_energy
+        s.fill_color = item.fill_color
+        s.fill_offset = item.fill_offset
+        s.rim_energy = item.rim_energy
+        s.rim_color = item.rim_color
+        s.rim_offset = item.rim_offset
+        _sync_scene_to_settings(context.scene)
+        self.report({'INFO'}, f"Loaded '{item.name}'")
+        return {'FINISHED'}
+
+
+class GAFFER_OT_delete_scenario(bpy.types.Operator):
+    bl_idname = "gaffer.delete_scenario"
+    bl_label = "Delete Scenario"
+    bl_description = "Delete selected saved scenario"
+    bl_options = {'REGISTER', 'UNDO'}
+
+    def execute(self, context):
+        s = context.scene.gaffer
+        if not s.saved_scenarios:
+            return {'CANCELLED'}
+        idx = min(s.saved_index, len(s.saved_scenarios) - 1)
+        name = s.saved_scenarios[idx].name
+        s.saved_scenarios.remove(idx)
+        s.saved_index = max(0, idx - 1)
+        self.report({'INFO'}, f"Deleted '{name}'")
+        return {'FINISHED'}
+
+
+class GAFFER_OT_select_rig(bpy.types.Operator):
+    bl_idname = "gaffer.select_rig"
+    bl_label = "Select Rig"
+    bl_description = "Select the Gaffer rig controller in the viewport"
+
+    def execute(self, context):
+        rig = bpy.data.objects.get("Gaffer_Rig")
+        if not rig:
+            self.report({'WARNING'}, "Build Gaffer first")
+            return {'CANCELLED'}
+        bpy.ops.object.select_all(action='DESELECT')
+        rig.select_set(True)
+        context.view_layer.objects.active = rig
+        return {'FINISHED'}
+
+
+class GAFFER_OT_grade_reference(bpy.types.Operator):
+    bl_idname = "gaffer.grade_reference"
+    bl_label = "Grade From Reference"
+    bl_description = "Sample the reference image and drive lighting colors/contrast"
+    bl_options = {'REGISTER', 'UNDO'}
+
+    def execute(self, context):
+        s = context.scene.gaffer
+        img = s.ref_image
+        if not img:
+            self.report({'WARNING'}, "Select a reference image first")
+            return {'CANCELLED'}
+        ok = grade_from_image(context.scene, img)
+        if not ok:
+            self.report({'WARNING'}, "Could not read image pixels")
+            return {'CANCELLED'}
+        # apply current values to nodes/rig
+        from .rig import apply_rig
+        from .nodes import apply_world_settings
+        apply_world_settings(context.scene, {
+            "strength": s.world_strength * s.intensity,
+            "color": s.world_color,
+            "env_mix": s.env_mix,
+            "contrast": s.contrast,
+            "rotation": s.world_rotation,
+        })
+        apply_rig(context.scene)
+        self.report({'INFO'}, f"Graded from {img.name}")
+        return {'FINISHED'}
+
+
+CLASSES = (
+    GAFFER_OT_build,
+    GAFFER_OT_apply_scenario,
+    GAFFER_OT_save_scenario,
+    GAFFER_OT_load_scenario,
+    GAFFER_OT_delete_scenario,
+    GAFFER_OT_select_rig,
+    GAFFER_OT_grade_reference,
+)
+
+
+def register():
+    for cls in CLASSES:
+        bpy.utils.register_class(cls)
+
+
+def unregister():
+    for cls in reversed(CLASSES):
+        bpy.utils.unregister_class(cls)
