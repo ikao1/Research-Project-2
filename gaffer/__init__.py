@@ -1,18 +1,18 @@
 bl_info = {
     "name": "Gaffer - Stylized Lighting Tool",
     "author": "ikao1",
-    "version": (0, 1, 0),
+    "version": (0, 2, 0),
     "blender": (4, 0, 0),
     "location": "View3D > N-panel > Gaffer",
-    "description": "GUI-driven stylized lighting scenarios that control world/light nodes directly",
+    "description": "GUI-driven stylized lighting scenarios that control world/light nodes and Grease Pencil directly",
     "category": "Lighting",
 }
 
 import importlib
 
-from . import nodes, presets, color_grade, rig, properties, operators, ui
+from . import nodes, presets, color_grade, rig, greasepencil, properties, operators, ui
 
-_modules = (nodes, presets, color_grade, rig, properties, operators, ui)
+_modules = (nodes, presets, color_grade, rig, greasepencil, properties, operators, ui)
 
 
 def register():

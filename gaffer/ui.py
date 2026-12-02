@@ -18,7 +18,9 @@ class GAFFER_PT_main(bpy.types.Panel):
     def draw(self, context):
         layout = self.layout
         s = context.scene.gaffer
-        layout.operator("gaffer.build", icon='TOOL_SETTINGS', text="Build / Refresh Gaffer")
+        row = layout.row(align=True)
+        row.operator("gaffer.build", icon='TOOL_SETTINGS', text="Build / Refresh Gaffer")
+        row.operator("gaffer.live_preview", icon='RESTRICT_VIEW_OFF', text="Live")
         layout.prop(s, "scenario")
         layout.prop(s, "intensity", slider=True)
         layout.prop(s, "temperature")
@@ -124,6 +126,43 @@ class GAFFER_PT_morph(bpy.types.Panel):
         layout.operator("gaffer.grade_reference", icon='COLOR')
 
 
+class GAFFER_PT_grease_pencil(bpy.types.Panel):
+    bl_label = "Grease Pencil"
+    bl_idname = "GAFFER_PT_grease_pencil"
+    bl_space_type = 'VIEW_3D'
+    bl_region_type = 'UI'
+    bl_category = "Gaffer"
+    bl_parent_id = "GAFFER_PT_main"
+    bl_options = {'DEFAULT_CLOSED'}
+
+    def draw(self, context):
+        layout = self.layout
+        s = context.scene.gaffer
+        row = layout.row(align=True)
+        row.operator("gaffer.gp_create", icon='ADD', text="New")
+        row.operator("gaffer.gp_pick_active", icon='RESTRICT_SELECT_OFF', text="Pick Active")
+        obj = s.gp_object
+        if obj is None or obj.type != 'GREASEPENCIL':
+            layout.label(text="Select a Grease Pencil object", icon='INFO')
+            return
+        box = layout.box()
+        box.label(text=obj.name, icon='COLOR')
+        layers = obj.data.layers
+        box.label(text=f"Layers: {len(layers)}")
+        if len(layers):
+            idx = min(max(s.gp_layer_index, 0), len(layers) - 1)
+            box.label(text=f"Active: {layers[idx].name}")
+            box.prop(s, "gp_layer_index")
+        box.operator("gaffer.gp_add_layer", icon='ADD', text="Add Layer")
+        box.prop(s, "gp_layer_opacity", slider=True)
+        box.prop(s, "gp_stroke_radius", slider=True)
+        box.prop(s, "gp_tint_color")
+        box.prop(s, "gp_colorize", slider=True)
+        box.prop(s, "gp_blend_mode")
+        box.prop(s, "gp_use_lights")
+        box.prop(s, "gp_show_in_front")
+
+
 CLASSES = (
     GAFFER_UL_scenarios,
     GAFFER_PT_main,
@@ -132,6 +171,7 @@ CLASSES = (
     GAFFER_PT_lights,
     GAFFER_PT_library,
     GAFFER_PT_morph,
+    GAFFER_PT_grease_pencil,
 )
 
 

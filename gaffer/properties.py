@@ -15,9 +15,40 @@ from .presets import SCENARIO_ITEMS, get_scenario
 from .nodes import apply_world_settings
 from .rig import apply_rig
 from .color_grade import grade_from_image
+from . import greasepencil
 
 
 _UPDATING = set()
+_GP_UPDATING = set()
+
+
+def _apply_gp(self, context):
+    scene = context.scene if context and getattr(context, "scene", None) else bpy.context.scene
+    if not scene:
+        return
+    sid = scene.as_pointer()
+    if sid in _GP_UPDATING:
+        return
+    greasepencil.apply(scene)
+
+
+def _on_gp_target(self, context):
+    scene = context.scene if context and getattr(context, "scene", None) else bpy.context.scene
+    if not scene:
+        return
+    sid = scene.as_pointer()
+    _GP_UPDATING.add(sid)
+    try:
+        greasepencil.sync_from_object(scene)
+    finally:
+        _GP_UPDATING.discard(sid)
+    greasepencil.apply(scene)
+
+
+def _on_gp_color(self, context):
+    if self.gp_colorize <= 0.001 and tuple(self.gp_tint_color) != (0.0, 0.0, 0.0):
+        self.gp_colorize = 1.0
+    _apply_gp(self, context)
 
 
 def _apply_all(self, context):
@@ -177,6 +208,22 @@ class GafferSettings(bpy.types.PropertyGroup):
     ref_image: PointerProperty(name="Reference Image", type=bpy.types.Image)
     morph_target: EnumProperty(name="Morph Target", items=SCENARIO_ITEMS, default="NEON_NIGHT")
     morph: FloatProperty(name="Morph", default=0.0, min=0.0, max=1.0, update=lambda self, ctx: _on_morph(self, ctx))
+
+    # --- Grease Pencil controls ---
+    gp_object: PointerProperty(
+        name="Grease Pencil",
+        type=bpy.types.Object,
+        poll=greasepencil.poll_gp,
+        update=_on_gp_target,
+    )
+    gp_layer_index: IntProperty(name="Layer", default=0, min=0, update=_apply_gp)
+    gp_layer_opacity: FloatProperty(name="Opacity", default=1.0, min=0.0, max=1.0, update=_apply_gp)
+    gp_stroke_radius: FloatProperty(name="Thickness Offset", default=0.0, min=-10.0, max=10.0, update=_apply_gp)
+    gp_tint_color: FloatVectorProperty(name="Stroke Color", subtype='COLOR', size=3, min=0.0, max=1.0, default=(1.0, 1.0, 1.0), update=_on_gp_color)
+    gp_colorize: FloatProperty(name="Colorize", description="How strongly the stroke color tints the layer", default=1.0, min=0.0, max=1.0, update=_apply_gp)
+    gp_use_lights: BoolProperty(name="Use Lights", description="Let the Gaffer light rig shade the strokes", default=True, update=_apply_gp)
+    gp_blend_mode: EnumProperty(name="Blend Mode", items=greasepencil.BLEND_MODES, default='REGULAR', update=_apply_gp)
+    gp_show_in_front: BoolProperty(name="Show In Front", default=True, update=_apply_gp)
 
 
 CLASSES = (GafferScenario, GafferSettings)

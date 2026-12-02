@@ -5,6 +5,27 @@ from .nodes import ensure_world_nodes, apply_world_settings
 from .rig import ensure_rig, apply_rig
 from .presets import get_scenario
 from .color_grade import grade_from_image
+from . import greasepencil
+
+
+def set_live_preview(context):
+    """Switch 3D viewports to a lighting-accurate Rendered shading so that
+    world/light slider changes are visible immediately."""
+    screen = getattr(context, "screen", None)
+    if not screen:
+        return
+    for area in screen.areas:
+        if area.type != 'VIEW_3D':
+            continue
+        for space in area.spaces:
+            if space.type != 'VIEW_3D':
+                continue
+            try:
+                space.shading.type = 'RENDERED'
+                space.shading.use_scene_lights = True
+                space.shading.use_scene_world = True
+            except Exception:
+                pass
 
 
 def _sync_scene_to_settings(scene):
@@ -35,6 +56,7 @@ class GAFFER_OT_build(bpy.types.Operator):
         # trigger scenario update by assigning (calls update)
         s.scenario = s.scenario
         _sync_scene_to_settings(scene)
+        set_live_preview(context)
         self.report({'INFO'}, "Gaffer rig and nodes ready")
         return {'FINISHED'}
 
@@ -188,6 +210,77 @@ class GAFFER_OT_grade_reference(bpy.types.Operator):
         return {'FINISHED'}
 
 
+class GAFFER_OT_live_preview(bpy.types.Operator):
+    bl_idname = "gaffer.live_preview"
+    bl_label = "Live Preview"
+    bl_description = "Switch viewports to Rendered shading so world/light/grease-pencil changes are visible"
+    bl_options = {'REGISTER', 'UNDO'}
+
+    def execute(self, context):
+        set_live_preview(context)
+        s = context.scene.gaffer
+        s.scenario = s.scenario
+        self.report({'INFO'}, "Live preview (Rendered) enabled")
+        return {'FINISHED'}
+
+
+class GAFFER_OT_gp_pick_active(bpy.types.Operator):
+    bl_idname = "gaffer.gp_pick_active"
+    bl_label = "Pick Active"
+    bl_description = "Use the active Grease Pencil object as the Gaffer target"
+
+    def execute(self, context):
+        obj = context.active_object
+        if not greasepencil.is_grease_pencil(obj):
+            self.report({'WARNING'}, "Select a Grease Pencil object first")
+            return {'CANCELLED'}
+        context.scene.gaffer.gp_object = obj
+        return {'FINISHED'}
+
+
+class GAFFER_OT_gp_create(bpy.types.Operator):
+    bl_idname = "gaffer.gp_create"
+    bl_label = "New Grease Pencil"
+    bl_description = "Create a Grease Pencil object with one layer and target it"
+    bl_options = {'REGISTER', 'UNDO'}
+
+    def execute(self, context):
+        scene = context.scene
+        data = bpy.data.grease_pencils.new("Gaffer Grease Pencil")
+        obj = bpy.data.objects.new("Gaffer Grease Pencil", data)
+        scene.collection.objects.link(obj)
+        data.layers.new("Layer 1")
+        mat = bpy.data.materials.new("Gaffer GP Material")
+        mat.use_nodes = True
+        data.materials.append(mat)
+        for o in context.selected_objects:
+            o.select_set(False)
+        obj.select_set(True)
+        context.view_layer.objects.active = obj
+        scene.gaffer.gp_object = obj
+        scene.gaffer.gp_layer_index = 0
+        self.report({'INFO'}, "Created Grease Pencil - enter Draw mode to add strokes")
+        return {'FINISHED'}
+
+
+class GAFFER_OT_gp_add_layer(bpy.types.Operator):
+    bl_idname = "gaffer.gp_add_layer"
+    bl_label = "Add Layer"
+    bl_description = "Add a new layer to the targeted Grease Pencil object"
+    bl_options = {'REGISTER', 'UNDO'}
+
+    def execute(self, context):
+        s = context.scene.gaffer
+        obj = s.gp_object
+        if not greasepencil.is_grease_pencil(obj):
+            self.report({'WARNING'}, "No Grease Pencil target")
+            return {'CANCELLED'}
+        layer = obj.data.layers.new(f"Layer {len(obj.data.layers) + 1}")
+        s.gp_layer_index = len(obj.data.layers) - 1
+        self.report({'INFO'}, f"Added {layer.name}")
+        return {'FINISHED'}
+
+
 CLASSES = (
     GAFFER_OT_build,
     GAFFER_OT_apply_scenario,
@@ -196,6 +289,10 @@ CLASSES = (
     GAFFER_OT_delete_scenario,
     GAFFER_OT_select_rig,
     GAFFER_OT_grade_reference,
+    GAFFER_OT_live_preview,
+    GAFFER_OT_gp_pick_active,
+    GAFFER_OT_gp_create,
+    GAFFER_OT_gp_add_layer,
 )
 
 
