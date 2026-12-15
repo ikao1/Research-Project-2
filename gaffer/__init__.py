@@ -1,7 +1,7 @@
 bl_info = {
     "name": "Gaffer - Stylized Lighting Tool",
     "author": "ikao1",
-    "version": (0, 6, 0),
+    "version": (0, 7, 0),
     "blender": (5, 2, 0),
     "location": "View3D > N-panel > Gaffer",
     "description": "GUI-driven stylized lighting scenarios that control world and light nodes directly",

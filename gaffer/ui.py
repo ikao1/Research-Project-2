@@ -6,7 +6,7 @@ in the running Blender version.
 
 import bpy
 
-from .presets import get_shadow_style
+from .presets import SCENARIOS, get_shadow_style
 
 ICONS = {
     # Main panel and tools
@@ -44,9 +44,11 @@ ICONS = {
     # Scenario library
     "library": "BOOKMARKS",
     "library_add": "ADD",
+    "library_save": "FILE_TICK",
     "library_remove": "REMOVE",
     "library_load": "IMPORT",
     "list_item": "OUTLINER_OB_LIGHT",
+    "library_name": "OUTLINER_DATA_FONT",
     # Morph and grade
     "morph": "ARROW_LEFTRIGHT",
     "morph_target": "COLOR",
@@ -75,7 +77,12 @@ def _header(layout, icon_key, section=None):
 
 class GAFFER_UL_scenarios(bpy.types.UIList):
     def draw_item(self, context, layout, data, item, icon, active_data, active_propname, index):
-        layout.label(text=item.name, icon=ICONS["list_item"])
+        row = layout.row(align=True)
+        # Double-click a name to rename the saved look.
+        row.prop(item, "name", text="", emboss=False, icon=ICONS["list_item"])
+        look = SCENARIOS.get(item.look)
+        if look is not None:
+            row.label(text=look["label"])
 
 
 class GAFFER_PT_main(bpy.types.Panel):
@@ -191,16 +198,19 @@ class GAFFER_PT_library(bpy.types.Panel):
     def draw(self, context):
         layout = self.layout
         s = context.scene.gaffer
+        layout.prop(s, "library_name", text="Name", icon=ICONS["library_name"])
+        layout.operator("gaffer.save_scenario", icon=ICONS["library_save"], text="Save Current Look")
         row = layout.row()
         row.template_list("GAFFER_UL_scenarios", "", s, "saved_scenarios", s, "saved_index", rows=4)
         col = row.column(align=True)
-        col.operator("gaffer.save_scenario", icon=ICONS["library_add"], text="")
         col.operator("gaffer.delete_scenario", icon=ICONS["library_remove"], text="")
-        if not s.saved_scenarios:
-            layout.label(text="Library is empty. Press + to save the current look.", icon=ICONS["info"])
         load = layout.row()
         load.enabled = len(s.saved_scenarios) > 0
-        load.operator("gaffer.load_scenario", icon=ICONS["library_load"])
+        load.operator("gaffer.load_scenario", icon=ICONS["library_load"], text="Load Selected Look")
+        if not s.saved_scenarios:
+            layout.label(text="Empty. Type a name above, then Save Current Look.", icon=ICONS["info"])
+        else:
+            layout.label(text="Double-click a name to rename it.", icon=ICONS["info"])
 
 
 class GAFFER_PT_morph(bpy.types.Panel):

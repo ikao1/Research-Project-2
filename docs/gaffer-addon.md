@@ -1,6 +1,6 @@
 # Gaffer Blender Addon
 
-Version 0.6.0.
+Version 0.7.0.
 
 ## Install
 Tested on Blender 5.2.1 (macOS). Other Blender versions are untested.
@@ -25,7 +25,11 @@ All controls drive nodes/lights directly through property update callbacks/opera
 - **World**: color, strength, rotation (sun azimuth of the sky), and Env/Sky mix (0 = solid color, 1 = sky).
 - **Rig**: the `Gaffer_Rig` empty owns its location, rotation and scale. Move it in the viewport (G/R/S) or from the Rig panel; the lights are parented to it and aim at it, so they re-aim as it moves. Slider changes never reset its transform.
 - **Lights**: per-light energy/color/offset drive light data and emission nodes.
-- **Scenario Library**: save/load/delete named snapshots of current settings.
+- **Scenario Library**: saves the current look as a named entry, then loads or deletes it.
+  - Type a name in the **Name** field and press **Save Current Look**. If the field is empty, the entry is named "Look N".
+  - Select an entry and press **Load Selected Look**. This restores its look, shadow style, world, lights and rig position (location, rotation and scale).
+  - Double-click an entry's name to rename it.
+  - Entries are stored in the .blend file, so they stay when you save and reopen it.
 - **Morph / Grade**: morph interpolates from the current scenario to the morph target (0 = scenario, 1 = target). Grade From Reference samples a Blender image and drives world/light colors and contrast.
 - **Live Preview**: switches 3D viewports to Rendered shading with scene lights/world so slider changes are visible immediately (also applied on Build/Refresh). Material Preview ignores scene lights/world, which can make the controls appear to do nothing.
 

@@ -378,6 +378,50 @@ bpy.ops.gaffer.save_scenario(name='Restored')
 s.intensity = 1.0
 print('load ok')
 
+# --- library: name a look in the panel field, rename it, delete it -------
+s.scenario = 'SOFT_STUDIO'
+s.intensity = 1.5
+s.library_name = 'Dusk Key'
+before = len(s.saved_scenarios)
+assert bpy.ops.gaffer.save_scenario() == {'FINISHED'}
+assert len(s.saved_scenarios) == before + 1, 'Save Current Look must add an entry'
+assert s.saved_scenarios[-1].name == 'Dusk Key', s.saved_scenarios[-1].name
+assert s.library_name == '', 'the Name field clears after saving'
+assert close(s.saved_scenarios[-1].intensity, 1.5, 1e-4)
+assert s.saved_scenarios[-1].look == 'SOFT_STUDIO'
+assert s.saved_index == len(s.saved_scenarios) - 1
+
+bpy.ops.gaffer.save_scenario()  # no name typed
+assert s.saved_scenarios[-1].name.startswith('Look '), s.saved_scenarios[-1].name
+
+s.saved_scenarios[-1].name = 'Renamed Look'  # what double-clicking a row does
+assert s.saved_scenarios[-1].name == 'Renamed Look'
+
+count = len(s.saved_scenarios)
+s.saved_index = count - 1
+assert bpy.ops.gaffer.delete_scenario() == {'FINISHED'}
+assert len(s.saved_scenarios) == count - 1, 'delete removes the selected entry'
+
+# --- library: the rig position is part of the saved look ------------------
+rig_obj = bpy.data.objects['Gaffer_Rig']
+rig_obj.location = (0.5, -0.5, 1.0)
+rig_obj.rotation_euler = (0.0, 0.0, 0.7)
+rig_obj.scale = (1.2, 1.2, 1.2)
+s.library_name = 'Rig Look'
+bpy.ops.gaffer.save_scenario()
+rig_idx = len(s.saved_scenarios) - 1
+assert s.saved_scenarios[rig_idx].has_rig
+rig_obj.location = (0.0, 0.0, 0.0)
+rig_obj.rotation_euler = (0.0, 0.0, 0.0)
+rig_obj.scale = (1.0, 1.0, 1.0)
+s.saved_index = rig_idx
+bpy.ops.gaffer.load_scenario()
+assert all(close(a, b, 1e-4) for a, b in zip(rig_obj.location, (0.5, -0.5, 1.0))), tuple(rig_obj.location)
+assert close(rig_obj.rotation_euler[2], 0.7, 1e-4), tuple(rig_obj.rotation_euler)
+assert all(close(a, b, 1e-4) for a, b in zip(rig_obj.scale, (1.2, 1.2, 1.2))), tuple(rig_obj.scale)
+s.intensity = 1.0
+print('library ok')
+
 # --- panel draw code runs and uses real property and icon names -----------
 # A stand-in layout records every call. Blender only draws the Gaffer tab when
 # a window is open, so this exercises the same code without one.

@@ -125,19 +125,17 @@ class GAFFER_OT_apply_scenario(bpy.types.Operator):
 
 class GAFFER_OT_save_scenario(bpy.types.Operator):
     bl_idname = "gaffer.save_scenario"
-    bl_label = "Save Scenario"
-    bl_description = "Save current lighting settings to the scenario library"
+    bl_label = "Save Current Look"
+    bl_description = "Save the current lighting to the Scenario Library, named by the Name field"
     bl_options = {'REGISTER', 'UNDO'}
 
-    name: bpy.props.StringProperty(name="Name", default="My Scenario")
-
-    def invoke(self, context, event):
-        return context.window_manager.invoke_props_dialog(self)
+    name: bpy.props.StringProperty(name="Name", default="")
 
     def execute(self, context):
         s = context.scene.gaffer
+        name = (self.name or s.library_name).strip() or f"Look {len(s.saved_scenarios) + 1}"
         item = s.saved_scenarios.add()
-        item.name = self.name.strip() or f"Scenario {len(s.saved_scenarios)}"
+        item.name = name
         item.look = s.scenario
         item.world_color = s.world_color
         item.world_strength = s.world_strength
@@ -156,26 +154,34 @@ class GAFFER_OT_save_scenario(bpy.types.Operator):
         item.rim_energy = s.rim_energy
         item.rim_color = s.rim_color
         item.rim_offset = s.rim_offset
+        rig = bpy.data.objects.get("Gaffer_Rig")
+        item.has_rig = rig is not None
+        if rig is not None:
+            item.rig_location = rig.location
+            item.rig_rotation = rig.rotation_euler
+            item.rig_scale = rig.scale
         s.saved_index = len(s.saved_scenarios) - 1
-        self.report({'INFO'}, f"Saved scenario '{item.name}'")
+        s.library_name = ""
+        self.report({'INFO'}, f"Saved look '{name}'")
         return {'FINISHED'}
 
 
 class GAFFER_OT_load_scenario(bpy.types.Operator):
     bl_idname = "gaffer.load_scenario"
-    bl_label = "Load Scenario"
-    bl_description = "Load selected saved scenario"
+    bl_label = "Load Selected Look"
+    bl_description = "Load the selected look from the Scenario Library"
     bl_options = {'REGISTER', 'UNDO'}
 
     def execute(self, context):
         s = context.scene.gaffer
         if not s.saved_scenarios:
-            self.report({'WARNING'}, "Library is empty. Press + to save the current look first.")
+            self.report({'WARNING'}, "Library is empty. Type a name and press Save Current Look first.")
             return {'CANCELLED'}
-        idx = min(s.saved_index, len(s.saved_scenarios) - 1)
+        idx = min(max(s.saved_index, 0), len(s.saved_scenarios) - 1)
         item = s.saved_scenarios[idx]
-        # Restore the look name first (entries saved before this field have none).
-        # Setting the look applies its values, which the saved values below replace.
+        # Restore the look name first. Setting the look applies its values, and
+        # the saved values below replace them. Entries saved before this field
+        # have no look name and skip this step.
         if item.look in SCENARIOS:
             s.scenario = item.look
         s.world_color = item.world_color
@@ -196,7 +202,12 @@ class GAFFER_OT_load_scenario(bpy.types.Operator):
         s.rim_color = item.rim_color
         s.rim_offset = item.rim_offset
         _sync_scene_to_settings(context.scene)
-        self.report({'INFO'}, f"Loaded '{item.name}'")
+        rig = bpy.data.objects.get("Gaffer_Rig")
+        if rig is not None and item.has_rig:
+            rig.location = item.rig_location
+            rig.rotation_euler = item.rig_rotation
+            rig.scale = item.rig_scale
+        self.report({'INFO'}, f"Loaded look '{item.name}'")
         return {'FINISHED'}
 
 

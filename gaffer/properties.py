@@ -127,6 +127,10 @@ def _on_morph(self, context):
 class GafferScenario(bpy.types.PropertyGroup):
     name: StringProperty(name="Name")
     look: StringProperty(name="Look", description="Scenario look the entry was saved from")
+    has_rig: BoolProperty(name="Has Rig", description="Entry includes the rig transform", default=False)
+    rig_location: FloatVectorProperty(name="Rig Location", subtype='TRANSLATION', size=3, default=(0.0, 0.0, 0.0))
+    rig_rotation: FloatVectorProperty(name="Rig Rotation", subtype='EULER', size=3, default=(0.0, 0.0, 0.0))
+    rig_scale: FloatVectorProperty(name="Rig Scale", subtype='XYZ', size=3, default=(1.0, 1.0, 1.0))
     world_color: FloatVectorProperty(name="World Color", subtype='COLOR', size=3, min=0, max=1, default=(0.8, 0.8, 0.8))
     world_strength: FloatProperty(name="World Strength", default=1.0, min=0, max=20)
     env_mix: FloatProperty(name="Env Mix", default=0.0, min=0, max=1)
@@ -181,6 +185,7 @@ class GafferSettings(bpy.types.PropertyGroup):
     rim_color: FloatVectorProperty(name="Rim Color", subtype='COLOR', size=3, min=0, max=1, default=(1, 1, 1), update=_apply_all)
     rim_offset: FloatVectorProperty(name="Rim Offset", subtype='TRANSLATION', size=3, default=(-1.0, 3.0, 3.0), update=_apply_all)
 
+    library_name: StringProperty(name="Name", description="Name for the next saved look", default="")
     saved_scenarios: CollectionProperty(type=GafferScenario)
     saved_index: IntProperty(name="Saved Scenario Index", default=0)
 
