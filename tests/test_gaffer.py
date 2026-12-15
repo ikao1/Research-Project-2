@@ -178,6 +178,28 @@ assert bpy.data.objects['Gaffer_Fill'].data.use_shadow is False
 s.shadow_style = 'SOFT'
 s.scenario = 'SOFT_STUDIO'
 
+# --- Grease Pencil controls ----------------------------------------------
+assert bpy.ops.gaffer.gp_create() == {'FINISHED'}
+gp = s.gp_object
+assert gp is not None and gp.type == 'GREASEPENCIL', gp
+assert bpy.ops.gaffer.gp_add_layer() == {'FINISHED'}
+assert len(gp.data.layers) == 2, len(gp.data.layers)
+s.gp_layer_index = 1
+s.gp_layer_opacity = 0.4
+s.gp_stroke_radius = 2.0
+s.gp_tint_color = (1.0, 0.0, 0.0)
+s.gp_blend_mode = 'MULTIPLY'
+s.gp_use_lights = False
+layer = gp.data.layers[1]
+assert close(layer.opacity, 0.4, 1e-3), layer.opacity
+assert close(layer.radius_offset, 2.0, 1e-3), layer.radius_offset
+assert close(layer.tint_color[0], 1.0, 1e-3) and close(layer.tint_color[1], 0.0, 1e-3), tuple(layer.tint_color)
+assert layer.blend_mode == 'MULTIPLY', layer.blend_mode
+assert layer.use_lights is False
+# Picking a stroke color auto-sets Colorize to 1.
+assert close(s.gp_colorize, 1.0, 1e-3), s.gp_colorize
+print('grease pencil ok')
+
 # --- halftone math -------------------------------------------------------
 import numpy as np
 from gaffer.halftone import apply_halftone, shadow_amount
