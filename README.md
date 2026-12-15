@@ -5,7 +5,12 @@ Gaffer is a Blender add-on that lights a scene with named looks, shadow styles a
 Repo: https://github.com/ikao1/Research-Project-2
 Proposal: [`docs/proposal.md`](docs/proposal.md) · Add-on reference: [`docs/gaffer-addon.md`](docs/gaffer-addon.md)
 
-<!-- RECORDING -->
+## Walkthrough video
+
+[`demo/out/walkthrough_capture_no_sidebar.mp4`](demo/out/walkthrough_capture_no_sidebar.mp4) (about 2 minutes, 1920×1080)
+
+This is a test capture from `demo/record_walkthrough.py`, made to check the recording pipeline. The Gaffer sidebar was closed when it was made, so the sliders and buttons don't appear. It shows the scene changing as each step runs: the viewport lights, the world and the rig. A capture with the Gaffer tab open, stepping through every control, will replace it.
+
 
 ## What I set out to do
 
