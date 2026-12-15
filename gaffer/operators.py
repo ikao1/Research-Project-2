@@ -32,6 +32,50 @@ def set_live_preview(context):
                 pass
 
 
+def set_rendered_everywhere():
+    """Switch every 3D viewport in every open window to Rendered shading.
+
+    Solid shading ignores scene lights and the world, so slider and preset
+    changes are invisible there. Gaffer scenes open in Rendered shading.
+    """
+    for win in bpy.context.window_manager.windows:
+        for area in win.screen.areas:
+            if area.type != 'VIEW_3D':
+                continue
+            for space in area.spaces:
+                if space.type != 'VIEW_3D':
+                    continue
+                try:
+                    space.shading.type = 'RENDERED'
+                    space.shading.use_scene_lights = True
+                    space.shading.use_scene_world = True
+                except Exception:
+                    pass
+
+
+def _is_gaffer_scene():
+    return bpy.data.objects.get("Gaffer_Rig") is not None
+
+
+@bpy.app.handlers.persistent
+def _on_file_loaded(*_args):
+    if _is_gaffer_scene():
+        set_rendered_everywhere()
+
+
+def _on_addon_ready():
+    if _is_gaffer_scene():
+        set_rendered_everywhere()
+    return None
+
+
+def _remove_stale_load_handlers():
+    # Reloading the addon makes new function objects, so match by name.
+    for h in list(bpy.app.handlers.load_post):
+        if getattr(h, "__name__", "") == "_on_file_loaded":
+            bpy.app.handlers.load_post.remove(h)
+
+
 def _sync_scene_to_settings(scene):
     s = scene.gaffer
     apply_world_settings(scene, {
@@ -385,8 +429,17 @@ CLASSES = (
 def register():
     for cls in CLASSES:
         bpy.utils.register_class(cls)
+    _remove_stale_load_handlers()
+    bpy.app.handlers.load_post.append(_on_file_loaded)
+    # The file may already be open when the addon is enabled, so also check once
+    # the window exists.
+    if not bpy.app.timers.is_registered(_on_addon_ready):
+        bpy.app.timers.register(_on_addon_ready, first_interval=0.5)
 
 
 def unregister():
+    _remove_stale_load_handlers()
+    if bpy.app.timers.is_registered(_on_addon_ready):
+        bpy.app.timers.unregister(_on_addon_ready)
     for cls in reversed(CLASSES):
         bpy.utils.unregister_class(cls)
