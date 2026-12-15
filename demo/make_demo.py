@@ -74,39 +74,39 @@ def build_scene():
 
     # Neutral props so the colored lights and world carry the look.
     floor = bpy.ops.mesh.primitive_plane_add(size=14, location=(0, 0, 0))
-    floor = bpy.context.active_object
+    floor = bpy.context.view_layer.objects.active
     add(floor, material("Floor", (0.75, 0.75, 0.75), 0.9))
 
     bpy.ops.mesh.primitive_uv_sphere_add(radius=0.9, location=(0, 0, 0.9), segments=64, ring_count=32)
-    sphere = bpy.context.active_object
+    sphere = bpy.context.view_layer.objects.active
     sphere.name = "Sphere"
     add(sphere, material("Glossy", (0.9, 0.86, 0.8), 0.22), smooth=True)
 
     bpy.ops.mesh.primitive_cube_add(size=1.1, location=(-1.7, 0.7, 0.55))
-    cube = bpy.context.active_object
+    cube = bpy.context.view_layer.objects.active
     cube.name = "Cube"
     cube.rotation_euler = (0, 0, math.radians(25))
     add(cube, material("Matte", (0.6, 0.6, 0.65), 0.6))
 
     bpy.ops.mesh.primitive_monkey_add(size=1.4, location=(1.7, 0.5, 0.75))
-    monkey = bpy.context.active_object
+    monkey = bpy.context.view_layer.objects.active
     monkey.name = "Monkey"
     # Suzanne faces -Y by default; turn her to face the camera.
     monkey.rotation_euler = (0, 0, math.radians(46))
     add(monkey, material("Clay", (0.8, 0.8, 0.8), 0.45), smooth=True, subdiv=1)
 
     bpy.ops.mesh.primitive_torus_add(major_radius=0.55, minor_radius=0.2, location=(0.2, -1.8, 0.2))
-    torus = bpy.context.active_object
+    torus = bpy.context.view_layer.objects.active
     torus.name = "Torus"
     add(torus, material("Chrome", (0.9, 0.9, 0.9), 0.15, metallic=1.0), smooth=True)
 
     # Camera tracks an empty at the subject.
     bpy.ops.object.empty_add(type="PLAIN_AXES", location=(0, 0, 0.9))
-    target = bpy.context.active_object
+    target = bpy.context.view_layer.objects.active
     target.name = "Subject Target"
 
     bpy.ops.object.camera_add(location=(6.6, -6.4, 3.0))
-    cam = bpy.context.active_object
+    cam = bpy.context.view_layer.objects.active
     cam.name = "Demo Camera"
     cam.data.lens = 50
     con = cam.constraints.new(type="TRACK_TO")
@@ -197,7 +197,13 @@ def render_bundles(scene, s):
         res = bpy.ops.gaffer.render_still(filepath=path)
         assert res == {"FINISHED"}, res
         print("BUNDLE", bundle_key, path)
+    # Plain comparison for the halftone still: same look and lights, no dot pass.
     s.preset = "NONE"
+    s.scenario = "CARTOON_DAY"
+    s.shadow_style = "CEL_CRISP"
+    render_still(scene, os.path.join(STILLS, "cartoon_cel_plain.png"))
+    s.shadow_style = "SOFT"
+    s.scenario = "SOFT_STUDIO"
 
 
 def render_morph(scene, s):
