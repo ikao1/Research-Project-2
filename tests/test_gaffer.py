@@ -15,39 +15,248 @@ except Exception:
 importlib.reload(gaffer)
 gaffer.register()
 
+
+def sock(node, identifier):
+    for so in node.inputs:
+        if so.identifier == identifier:
+            return so
+    for so in node.outputs:
+        if so.identifier == identifier:
+            return so
+    raise KeyError(identifier)
+
+
+def close(a, b, tol=0.01):
+    return abs(a - b) <= tol
+
+
 scene = bpy.context.scene
 res = bpy.ops.gaffer.build()
 assert res == {'FINISHED'}, res
 s = scene.gaffer
 
+# --- scenario -> lights -------------------------------------------------
 s.scenario = 'NEON_NIGHT'
-assert abs(s.key_energy - 900) < 0.1
+assert close(s.key_energy, 900, 0.1)
 world = scene.world
 assert world and world.node_tree
-nodes = world.node_tree.nodes
-for n in ['GAFFER_BACKGROUND','GAFFER_ENV_MIX','GAFFER_CONTRAST']:
-    assert n in nodes, n
-bg = nodes['GAFFER_BACKGROUND']
-assert abs(bg.inputs['Strength'].default_value - (0.15 * s.intensity)) < 0.02
+nt = world.node_tree
+for n in ['GAFFER_BACKGROUND', 'GAFFER_ENV_MIX', 'GAFFER_CONTRAST', 'GAFFER_CLAMP', 'GAFFER_COLOR', 'GAFFER_SKY']:
+    assert n in nt.nodes, n
+bg = nt.nodes['GAFFER_BACKGROUND']
+assert close(bg.inputs['Strength'].default_value, 0.15 * s.intensity, 0.02)
 
+# --- intensity drives world strength -----------------------------------
 s.intensity = 2.0
-assert abs(bg.inputs['Strength'].default_value - (0.15 * 2.0)) < 0.02
+assert close(bg.inputs['Strength'].default_value, 0.15 * 2.0, 0.02)
+s.intensity = 1.0
+
+# --- world color reaches the background (v0.2 bug: sky overrode it) -----
+s.env_mix = 0.0
 s.world_color = (0.1, 0.2, 0.3)
-mix = nodes['GAFFER_ENV_MIX']
-assert abs(mix.inputs['A'].default_value[0] - 0.1) < 0.02
+mix = nt.nodes['GAFFER_ENV_MIX']
+a_link = sock(mix, 'A_Color').links
+assert len(a_link) == 1 and a_link[0].from_node.name == 'GAFFER_COLOR', 'mix A must come from the color node'
+assert len(sock(mix, 'B_Color').links) == 1 and sock(mix, 'B_Color').links[0].from_node.name == 'GAFFER_SKY'
+color_node = nt.nodes['GAFFER_COLOR']
+assert close(color_node.outputs['Color'].default_value[0], 0.1, 0.001)
+assert close(color_node.outputs['Color'].default_value[2], 0.3, 0.001)
+bg_src = bg.inputs['Color'].links[0].from_node
+assert bg_src.name == 'GAFFER_CLAMP', 'background color must come through the clamp'
 
-for n in ['Gaffer_Rig','Gaffer_Key','Gaffer_Fill','Gaffer_Rim']:
-    assert bpy.data.objects.get(n), n
+# --- world rotation drives the sky ---------------------------------------
+s.world_rotation = 0.5
+assert close(nt.nodes['GAFFER_SKY'].sun_rotation, 0.5, 1e-4)
+s.world_rotation = 0.0
+
+# --- contrast is a real contrast (pivot 0.5), identity at 1.0 ----------
+con = nt.nodes['GAFFER_CONTRAST']
+s.contrast = 1.0
+assert close(con.inputs[1].default_value[0], 1.0, 0.001)
+assert close(con.inputs[2].default_value[0], 0.0, 0.001)
+s.contrast = 1.5
+k = con.inputs[1].default_value[0]
+off = con.inputs[2].default_value[0]
+assert close(k, 1.5, 0.001) and close(off, -0.25, 0.001)  # (x-0.5)*1.5+0.5 = 1.5x - 0.25
+s.contrast = 1.0
+
+# --- rig: sliders must not snap the rig back ---------------------------
+rig = bpy.data.objects['Gaffer_Rig']
+for n in ['Gaffer_Key', 'Gaffer_Fill', 'Gaffer_Rim']:
+    o = bpy.data.objects.get(n)
+    assert o is not None, n
+    assert o.parent == rig, f"{n} must be parented to the rig"
+    assert any(c.type == 'TRACK_TO' for c in o.constraints), f"{n} must aim at the rig"
 key = bpy.data.objects['Gaffer_Key']
-assert key.data.node_tree
-assert 'GAFFER_EMISSION' in key.data.node_tree.nodes
+assert key.data.node_tree and 'GAFFER_EMISSION' in key.data.node_tree.nodes
 
+rig.location = (1.0, 2.0, 0.5)
+rig.rotation_euler = (0.0, 0.0, 0.4)
+s.intensity = 1.5
+s.key_energy = 700
+s.temperature = 4000
+assert all(close(a, b, 1e-4) for a, b in zip(rig.location, (1.0, 2.0, 0.5))), tuple(rig.location)
+assert close(rig.rotation_euler[2], 0.4, 1e-4)
+s.intensity = 1.0
+
+bpy.ops.gaffer.build()
+assert all(close(a, b, 1e-4) for a, b in zip(rig.location, (1.0, 2.0, 0.5))), "rebuild must keep the rig position"
+
+# --- scenario library ---------------------------------------------------
 bpy.ops.gaffer.save_scenario(name='TestSnap')
 assert len(s.saved_scenarios) >= 1
 s.scenario = 'SOFT_STUDIO'
 bpy.ops.gaffer.load_scenario()
+
+# --- morph interpolates scenario A -> B ---------------------------------
 s.scenario = 'GOLDEN_HOUR'
 s.morph_target = 'NEON_NIGHT'
+s.morph = 0.0
+assert close(s.key_energy, 1200, 0.1)
 s.morph = 1.0
-assert abs(s.key_energy - 900) < 0.1
+assert close(s.key_energy, 900, 0.1)
+s.morph = 0.5
+assert close(s.key_energy, 1050, 0.1)
+s.morph = 1.0
+assert close(s.key_energy, 900, 0.1)
+
+# --- grade from reference image ----------------------------------------
+img = bpy.data.images.new('GafferTestRef', width=64, height=64, alpha=True)
+img.pixels.foreach_set([0.9, 0.4, 0.1, 1.0] * (64 * 64))
+s.ref_image = img
+res = bpy.ops.gaffer.grade_reference()
+assert res == {'FINISHED'}, res
+assert s.world_color[0] > s.world_color[2] + 0.4, tuple(s.world_color)
+assert s.key_color[0] > 0.8, tuple(s.key_color)
+bpy.data.images.remove(img)
+
+# --- every look applies cleanly -----------------------------------------
+from gaffer.presets import SCENARIOS, SHADOW_STYLES
+from gaffer.rig import BASE_SIZE
+
+assert len(SCENARIOS) >= 20, len(SCENARIOS)
+for key_name, preset in SCENARIOS.items():
+    s.scenario = key_name
+    assert close(s.key_energy, preset['key']['energy'], 0.1), key_name
+    assert close(s.contrast, preset['contrast'], 0.001), key_name
+    assert close(s.world_strength, preset['world_strength'], 0.001), key_name
+    assert all(close(a, b, 1e-3) for a, b in zip(s.world_color, preset['world_color'])), key_name
+    assert all(close(a, b, 1e-3) for a, b in zip(s.key_color, preset['key']['color'])), key_name
+print('looks ok:', len(SCENARIOS))
+
+# --- every shadow style sets the light flags and softness ---------------
+s.scenario = 'SOFT_STUDIO'
+assert len(SHADOW_STYLES) >= 6, len(SHADOW_STYLES)
+for style_name, style in SHADOW_STYLES.items():
+    s.shadow_style = style_name
+    for role, obj_name in (('key', 'Gaffer_Key'), ('fill', 'Gaffer_Fill'), ('rim', 'Gaffer_Rim')):
+        data = bpy.data.objects[obj_name].data
+        cfg = style[role]
+        assert close(data.size, BASE_SIZE[role] * cfg['size'], 1e-4), (style_name, role, 'size')
+        assert close(data.shadow_filter_radius, cfg['filter'], 1e-4), (style_name, role, 'filter')
+        assert bool(data.use_shadow_jitter) == cfg['jitter'], (style_name, role, 'jitter')
+        assert bool(data.use_shadow) == cfg['cast'], (style_name, role, 'cast')
+print('shadow styles ok:', len(SHADOW_STYLES))
+
+# --- shadow style is independent of the look --------------------------
+s.shadow_style = 'CEL_CRISP'
+s.scenario = 'CARTOON_DAY'
+assert s.shadow_style == 'CEL_CRISP'
+assert close(bpy.data.objects['Gaffer_Key'].data.size, BASE_SIZE['key'] * 0.3, 1e-4)
+s.scenario = 'NOIR'
+assert close(bpy.data.objects['Gaffer_Key'].data.size, BASE_SIZE['key'] * 0.3, 1e-4)
+
+# --- library round-trip keeps the shadow style -------------------------
+s.shadow_style = 'KEY_ONLY'
+bpy.ops.gaffer.save_scenario(name='StyleSnap')
+s.shadow_style = 'SHADOWLESS'
+s.saved_index = len(s.saved_scenarios) - 1
+bpy.ops.gaffer.load_scenario()
+assert s.shadow_style == 'KEY_ONLY', s.shadow_style
+assert bpy.data.objects['Gaffer_Fill'].data.use_shadow is False
+
+s.shadow_style = 'SOFT'
+s.scenario = 'SOFT_STUDIO'
+
+# --- halftone math -------------------------------------------------------
+import numpy as np
+from gaffer.halftone import apply_halftone, shadow_amount
+
+grey = np.full((40, 30, 3), 0.5, np.float32)
+no_shadow = np.zeros((40, 30), np.float32)
+full_shadow = np.ones((40, 30), np.float32)
+
+assert np.allclose(apply_halftone(grey, no_shadow, 8, 0.8), grey), 'lit pixels must stay clean'
+
+out_shadow = apply_halftone(grey, full_shadow, 8, 0.8)
+assert out_shadow.shape == grey.shape
+assert out_shadow.min() < 0.5 - 0.1, 'shadowed cells must get dots'
+assert out_shadow.max() <= 0.5 + 1e-6, 'dots only darken, never brighten'
+
+half = np.zeros((40, 30), np.float32)
+half[:, :15] = 1.0
+out_half = apply_halftone(grey, half, 8, 0.8)
+assert np.allclose(out_half[:, 15:], grey[:, 15:]), 'unshadowed side must stay untouched'
+
+odd = np.random.default_rng(1).random((37, 23, 3)).astype(np.float32)
+odd_shadow = np.ones((37, 23), np.float32)
+assert apply_halftone(odd, odd_shadow, 8, 0.8).shape == odd.shape, 'non-multiple sizes'
+assert np.allclose(apply_halftone(grey, full_shadow, 8, 0.0), grey), 'amount 0 means no effect'
+
+key_rgb = np.zeros((2, 2, 3), np.float32)
+key_rgb[0, 0] = 0.9   # lit surface
+key_rgb[0, 1] = 0.0   # black surface (shadow)
+key_rgb[1, 0] = 0.0   # black, but off the surface (backdrop)
+key_alpha = np.array([[1.0, 1.0], [0.0, 0.0]], np.float32)
+amt = shadow_amount(key_rgb, key_alpha, 0.4)
+assert amt[0, 0] == 0.0 and abs(amt[0, 1] - 1.0) < 1e-6, amt
+assert amt[1, 0] == 0.0, 'backdrop must never be shadow'
+
+# --- one-click preset bundles --------------------------------------------
+from gaffer.presets import PRESET_BUNDLES, SHADOW_STYLES as _styles
+assert len(PRESET_BUNDLES) >= 6, len(PRESET_BUNDLES)
+for bundle_name, bundle in PRESET_BUNDLES.items():
+    s.preset = bundle_name
+    assert s.scenario == bundle['look'], (bundle_name, 'look')
+    assert s.shadow_style == bundle['style'], (bundle_name, 'style')
+    assert bundle['style'] in _styles
+s.preset = 'NONE'
+s.scenario = 'SOFT_STUDIO'
+s.shadow_style = 'SOFT'
+print('bundles ok:', len(PRESET_BUNDLES))
+
+# --- Render Still writes a file; halftone styles post-process it ---------
+import tempfile
+tmp_dir = tempfile.mkdtemp(prefix='gaffer_test_')
+render_scene = bpy.context.scene
+old_res = (render_scene.render.resolution_x, render_scene.render.resolution_y)
+render_scene.render.resolution_x = 96
+render_scene.render.resolution_y = 54
+old_media = render_scene.render.image_settings.media_type
+old_fmt = render_scene.render.image_settings.file_format
+
+plain_path = os.path.join(tmp_dir, 'plain.png')
+s.shadow_style = 'SOFT'
+assert bpy.ops.gaffer.render_still(filepath=plain_path) == {'FINISHED'}
+assert os.path.exists(plain_path), plain_path
+
+halftone_path = os.path.join(tmp_dir, 'halftone.png')
+s.shadow_style = 'HALFTONE_CEL'
+assert bpy.ops.gaffer.render_still(filepath=halftone_path) == {'FINISHED'}
+assert os.path.exists(halftone_path), halftone_path
+
+img_plain = bpy.data.images.load(plain_path, check_existing=False)
+img_half = bpy.data.images.load(halftone_path, check_existing=False)
+a = np.empty(len(img_plain.pixels), np.float32); img_plain.pixels.foreach_get(a)
+b = np.empty(len(img_half.pixels), np.float32); img_half.pixels.foreach_get(b)
+assert a.shape == b.shape
+assert not np.allclose(a, b, atol=1e-3), 'halftone style must change the output file'
+bpy.data.images.remove(img_plain)
+bpy.data.images.remove(img_half)
+
+assert render_scene.render.image_settings.media_type == old_media
+assert render_scene.render.image_settings.file_format == old_fmt
+render_scene.render.resolution_x, render_scene.render.resolution_y = old_res
+s.shadow_style = 'SOFT'
+
 print('GAFFER_TEST_OK')

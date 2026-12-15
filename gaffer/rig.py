@@ -1,26 +1,43 @@
-"""Viewport rig management for Gaffer."""
+"""Viewport rig management for Gaffer.
+
+The Gaffer_Rig empty owns the rig's location, rotation and scale. Move it in
+the viewport (G / R / S) or from the Rig panel. Key, fill and rim are parented
+to it and aim at it with Track To, so they re-aim whenever it moves. Slider
+updates never write the rig's transform, so a viewport move is not reverted.
+"""
 
 import bpy
 from mathutils import Vector
 from .nodes import ensure_light_node, apply_light_settings
+from .presets import get_shadow_style
 
 RIG_NAME = "Gaffer_Rig"
 KEY_NAME = "Gaffer_Key"
 FILL_NAME = "Gaffer_Fill"
 RIM_NAME = "Gaffer_Rim"
 
+# Base area-light sizes in meters. Shadow styles scale these.
+BASE_SIZE = {"key": 2.0, "fill": 3.0, "rim": 1.5}
+
+
+def _link_to_scene(context, obj):
+    coll = context.scene.collection
+    if obj.name not in coll.objects:
+        coll.objects.link(obj)
+
 
 def _get_or_create_empty(context, name):
+    """Return (object, created)."""
     obj = bpy.data.objects.get(name)
     if obj and obj.type == "EMPTY":
-        return obj
+        return obj, False
     if obj:
         obj.name = obj.name + "_old"
     obj = bpy.data.objects.new(name, None)
     obj.empty_display_type = "SPHERE"
     obj.empty_display_size = 0.35
     _link_to_scene(context, obj)
-    return obj
+    return obj, True
 
 
 def _get_or_create_light(context, name, light_type="AREA"):
@@ -37,29 +54,25 @@ def _get_or_create_light(context, name, light_type="AREA"):
     return obj
 
 
-def _link_to_scene(context, obj):
-    coll = context.scene.collection
-    if obj.name not in coll.objects:
-        coll.objects.link(obj)
-
-
 def ensure_rig(context):
     scene = context.scene
-    rig = _get_or_create_empty(context, RIG_NAME)
-    rig.location = scene.cursor.location.copy() if scene.cursor else Vector((0, 0, 0))
+    rig, created = _get_or_create_empty(context, RIG_NAME)
+    if created:
+        # Place a new rig at the 3D cursor. Rebuilding an existing rig leaves
+        # its position alone so viewport moves survive a Build/Refresh.
+        rig.location = scene.cursor.location.copy()
 
     key = _get_or_create_light(context, KEY_NAME, "AREA")
     fill = _get_or_create_light(context, FILL_NAME, "AREA")
     rim = _get_or_create_light(context, RIM_NAME, "AREA")
 
-    for obj, size in ((key, 2.0), (fill, 3.0), (rim, 1.5)):
+    for obj, role in ((key, "key"), (fill, "fill"), (rim, "rim")):
         obj.data.shape = "SQUARE"
-        obj.data.size = size
+        obj.data.size = BASE_SIZE[role]
         obj.parent = rig
-        obj.rotation_euler = (0, 0, 0)
         ensure_light_node(obj)
 
-    # Aim lights at rig center via Track To constraints
+    # Aim lights at the rig center via Track To constraints.
     for obj in (key, fill, rim):
         con = obj.constraints.get("GAFFER_TRACK")
         if not con:
@@ -72,44 +85,50 @@ def ensure_rig(context):
     return rig, key, fill, rim
 
 
+def _temperature_tint(temperature):
+    """Rough RGB tint for a color temperature. 6500 K is neutral."""
+    if temperature < 6500:
+        t = (6500 - temperature) / 4500.0
+        return (1.0, 1.0 - 0.12 * t, 1.0 - 0.28 * t)
+    t = (temperature - 6500) / 5500.0
+    return (1.0 - 0.25 * t, 1.0 - 0.08 * t, 1.0)
+
+
+def _apply_shadow_style(light_obj, role, cfg):
+    light_obj.data.size = BASE_SIZE[role] * cfg["size"]
+    light_obj.data.shadow_filter_radius = cfg["filter"]
+    light_obj.data.use_shadow_jitter = cfg["jitter"]
+    light_obj.data.use_shadow = cfg["cast"]
+
+
 def apply_rig(scene):
+    """Push light offsets, shadow style, intensity and color temperature to the lights.
+
+    The rig empty's transform is never written here. The lights are children
+    of the rig, so the rig's scale and rotation already apply to their offsets.
+    """
     s = scene.gaffer
-    ctx_override = type("Ctx", (), {"scene": scene})()
-    # Need real context-like object with scene.collection access; use bpy.context if possible
-    context = bpy.context
-    if context.scene != scene:
-        # fallback: use bpy.context but operate on passed scene
-        pass
-    rig = bpy.data.objects.get(RIG_NAME)
     key = bpy.data.objects.get(KEY_NAME)
     fill = bpy.data.objects.get(FILL_NAME)
     rim = bpy.data.objects.get(RIM_NAME)
-    if not all([rig, key, fill, rim]):
+    if not all([key, fill, rim]):
         return
 
-    rig.location = s.rig_location
-    rig.rotation_euler[2] = s.rig_rotation
-    rig.scale = (s.rig_scale, s.rig_scale, s.rig_scale)
+    key.location = Vector(s.key_offset)
+    fill.location = Vector(s.fill_offset)
+    rim.location = Vector(s.rim_offset)
 
-    key.location = Vector(s.key_offset) * s.rig_scale
-    fill.location = Vector(s.fill_offset) * s.rig_scale
-    rim.location = Vector(s.rim_offset) * s.rig_scale
+    style = get_shadow_style(s.shadow_style)
+    _apply_shadow_style(key, "key", style["key"])
+    _apply_shadow_style(fill, "fill", style["fill"])
+    _apply_shadow_style(rim, "rim", style["rim"])
 
+    tint = _temperature_tint(s.temperature)
     intensity = s.intensity
-    temp_shift = s.temperature / 6500.0  # rough relative tint control
-    warm = (1.0, 0.9 + 0.1 * min(temp_shift, 1.5), 0.8 + 0.2 * min(temp_shift, 1.5))
-    cool = (0.8 + 0.2 * min(6500.0 / max(s.temperature, 1000), 1.5), 0.9, 1.0)
-    # simple temp tint: below 6500 warm, above cool
-    if s.temperature < 6500:
-        t = (6500 - s.temperature) / 4500.0
-        tint = (1.0, 1.0 - 0.12 * t, 1.0 - 0.28 * t)
-    else:
-        t = (s.temperature - 6500) / 5500.0
-        tint = (1.0 - 0.25 * t, 1.0 - 0.08 * t, 1.0)
 
-    def tint_color(c):
+    def tinted(c):
         return (c[0] * tint[0], c[1] * tint[1], c[2] * tint[2])
 
-    apply_light_settings(key, tint_color(s.key_color), s.key_energy * intensity)
-    apply_light_settings(fill, tint_color(s.fill_color), s.fill_energy * intensity)
-    apply_light_settings(rim, tint_color(s.rim_color), s.rim_energy * intensity)
+    apply_light_settings(key, tinted(s.key_color), s.key_energy * intensity)
+    apply_light_settings(fill, tinted(s.fill_color), s.fill_energy * intensity)
+    apply_light_settings(rim, tinted(s.rim_color), s.rim_energy * intensity)

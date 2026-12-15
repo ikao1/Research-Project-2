@@ -1,10 +1,14 @@
 """Gaffer operators - GUI actions that drive nodes/rig."""
 
+import os
+import tempfile
+
 import bpy
 from .nodes import ensure_world_nodes, apply_world_settings
-from .rig import ensure_rig, apply_rig
-from .presets import get_scenario
+from .rig import ensure_rig, apply_rig, FILL_NAME, RIM_NAME
+from .presets import get_scenario, get_shadow_style
 from .color_grade import grade_from_image
+from .halftone import halftone_file
 from . import greasepencil
 
 
@@ -97,6 +101,7 @@ class GAFFER_OT_save_scenario(bpy.types.Operator):
         item.world_rotation = s.world_rotation
         item.intensity = s.intensity
         item.temperature = s.temperature
+        item.shadow_style = s.shadow_style
         item.key_energy = s.key_energy
         item.key_color = s.key_color
         item.key_offset = s.key_offset
@@ -131,6 +136,7 @@ class GAFFER_OT_load_scenario(bpy.types.Operator):
         s.world_rotation = item.world_rotation
         s.intensity = item.intensity
         s.temperature = item.temperature
+        s.shadow_style = item.shadow_style
         s.key_energy = item.key_energy
         s.key_color = item.key_color
         s.key_offset = item.key_offset
@@ -281,6 +287,85 @@ class GAFFER_OT_gp_add_layer(bpy.types.Operator):
         return {'FINISHED'}
 
 
+def _render_key_only(scene, path):
+    """Render the key light alone on a transparent background, for the shadow mask.
+
+    Fill, rim and the world are switched off and the film is made transparent.
+    The Gaffer state is restored from the settings afterwards.
+    """
+    s = scene.gaffer
+    world = scene.world
+    bg = world.node_tree.nodes.get("GAFFER_BACKGROUND") if world and world.node_tree else None
+    try:
+        if bg is not None:
+            bg.inputs["Strength"].default_value = 0.0
+        for name in (FILL_NAME, RIM_NAME):
+            light = bpy.data.objects.get(name)
+            if light is not None:
+                light.data.energy = 0.0
+        scene.render.film_transparent = True
+        scene.render.filepath = path
+        bpy.ops.render.render(write_still=True)
+    finally:
+        _sync_scene_to_settings(scene)
+
+
+class GAFFER_OT_render_still(bpy.types.Operator):
+    bl_idname = "gaffer.render_still"
+    bl_label = "Render Still"
+    bl_description = (
+        "Render the current frame to a PNG. If the shadow style has a halftone "
+        "pass, a key-only shadow pass is also rendered and the dots are applied "
+        "to the file (renders only, not the viewport)"
+    )
+    bl_options = {'REGISTER'}
+
+    filepath: bpy.props.StringProperty(
+        name="Output",
+        subtype='FILE_PATH',
+        default="//gaffer_still.png",
+    )
+
+    def execute(self, context):
+        scene = context.scene
+        style = get_shadow_style(scene.gaffer.shadow_style)
+        halftone = style.get("halftone")
+        path = bpy.path.abspath(self.filepath)
+
+        img = scene.render.image_settings
+        saved = (img.media_type, img.file_format, img.color_mode)
+        old_path = scene.render.filepath
+        old_transparent = scene.render.film_transparent
+        key_path = os.path.join(tempfile.gettempdir(), f"gaffer_key_{os.getpid()}.png")
+        cell = None
+        try:
+            if halftone:
+                # The halftone pass reads the files back, so write RGBA PNGs.
+                img.media_type = 'IMAGE'
+                img.file_format = 'PNG'
+                img.color_mode = 'RGBA'
+            scene.render.film_transparent = False
+            scene.render.filepath = path
+            bpy.ops.render.render(write_still=True)
+            if halftone:
+                _render_key_only(scene, key_path)
+                cell = halftone_file(
+                    path, key_path, halftone["cell"], halftone["threshold"], halftone["amount"]
+                )
+        finally:
+            scene.render.filepath = old_path
+            scene.render.film_transparent = old_transparent
+            img.media_type, img.file_format, img.color_mode = saved
+            if os.path.exists(key_path):
+                os.remove(key_path)
+
+        if cell:
+            self.report({'INFO'}, f"Rendered {path} with halftone ({cell} px cells)")
+        else:
+            self.report({'INFO'}, f"Rendered {path}")
+        return {'FINISHED'}
+
+
 CLASSES = (
     GAFFER_OT_build,
     GAFFER_OT_apply_scenario,
@@ -293,6 +378,7 @@ CLASSES = (
     GAFFER_OT_gp_pick_active,
     GAFFER_OT_gp_create,
     GAFFER_OT_gp_add_layer,
+    GAFFER_OT_render_still,
 )
 
 

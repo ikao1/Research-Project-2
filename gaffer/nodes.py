@@ -2,13 +2,20 @@
 
 Creates and drives a deterministic World node setup. All GUI controls route
 through these helpers so users never touch nodes directly.
+
+World graph:
+
+    Color (RGB) -------------------------------+
+                                               Mix (A=color, B=sky,
+    Sky (sun_rotation = world rotation) -------+     Factor=env_mix)
+                                               -> Contrast (x k + offset)
+                                               -> Clamp (>= 0)
+                                               -> Background -> World Output
 """
 
 import bpy
 
 TAG = "GAFFER"
-WORLD_GROUP = "Gaffer World Control"
-LIGHT_GROUP = "Gaffer Light Control"
 
 
 def _ensure_world(scene):
@@ -29,6 +36,14 @@ def _find(nt, name):
     return nt.nodes.get(name)
 
 
+def _socket(sockets, identifier):
+    """Look up a socket by its stable identifier (names repeat on Mix nodes)."""
+    for sock in sockets:
+        if sock.identifier == identifier:
+            return sock
+    raise KeyError(identifier)
+
+
 def _named(nt, bl_idname, name, label=None, location=(0, 0)):
     node = _find(nt, name)
     if node is None or node.bl_idname != bl_idname:
@@ -47,8 +62,7 @@ def _link(nt, out_socket, in_socket):
     for link in list(in_socket.links):
         if link.from_socket == out_socket:
             return
-    # Keep single input for deterministic control, but don't nuke unrelated? 
-    # For our managed inputs, enforce single link.
+    # Managed inputs take exactly one link.
     for link in list(in_socket.links):
         nt.links.remove(link)
     nt.links.new(out_socket, in_socket)
@@ -59,32 +73,32 @@ def ensure_world_nodes(scene):
     world = _ensure_world(scene)
     nt = _nt(world)
 
-    out = _named(nt, "ShaderNodeOutputWorld", f"{TAG}_OUTPUT", "Gaffer Output", (500, 0))
-    bg = _named(nt, "ShaderNodeBackground", f"{TAG}_BACKGROUND", "Gaffer Background", (250, 0))
-    env = _named(nt, "ShaderNodeTexEnvironment", f"{TAG}_ENV", "Gaffer Environment", (-250, 120))
-    sky = _named(nt, "ShaderNodeTexSky", f"{TAG}_SKY", "Gaffer Sky", (-250, -120))
-    mix = _named(nt, "ShaderNodeMix", f"{TAG}_ENV_MIX", "Gaffer Env Mix", (0, 0))
+    # Nodes from v0.2 that are no longer part of the chain.
+    for stale in ("GAFFER_ENV", "GAFFER_MAPPING", "GAFFER_TEXCOORD"):
+        node = _find(nt, stale)
+        if node is not None:
+            nt.nodes.remove(node)
+
+    out = _named(nt, "ShaderNodeOutputWorld", f"{TAG}_OUTPUT", "Gaffer Output", (900, 0))
+    bg = _named(nt, "ShaderNodeBackground", f"{TAG}_BACKGROUND", "Gaffer Background", (700, 0))
+    clamp = _named(nt, "ShaderNodeVectorMath", f"{TAG}_CLAMP", "Gaffer Clamp", (500, 0))
+    contrast = _named(nt, "ShaderNodeVectorMath", f"{TAG}_CONTRAST", "Gaffer Contrast", (300, 0))
+    mix = _named(nt, "ShaderNodeMix", f"{TAG}_ENV_MIX", "Gaffer Color/Sky Mix", (100, 0))
+    color = _named(nt, "ShaderNodeRGB", f"{TAG}_COLOR", "Gaffer Color", (-150, 150))
+    sky = _named(nt, "ShaderNodeTexSky", f"{TAG}_SKY", "Gaffer Sky", (-150, -100))
+
     mix.data_type = "RGBA"
     mix.clamp_factor = True
-    gamma = _named(nt, "ShaderNodeGamma", f"{TAG}_CONTRAST", "Gaffer Contrast", (120, -160))
-    mapping = _named(nt, "ShaderNodeMapping", f"{TAG}_MAPPING", "Gaffer Mapping", (-500, 0))
-    tc = _named(nt, "ShaderNodeTexCoord", f"{TAG_TEXCOORD}" if False else f"{TAG}_TEXCOORD", "Gaffer TexCoord", (-700, 0))
+    contrast.operation = "MULTIPLY_ADD"
+    clamp.operation = "MAXIMUM"
+    clamp.inputs[1].default_value = (0.0, 0.0, 0.0)
 
-    # Wire: texcoord -> mapping -> env/sky
-    _link(nt, tc.outputs.get("Generated"), mapping.inputs.get("Vector"))
-    _link(nt, mapping.outputs.get("Vector"), env.inputs.get("Vector"))
-    _link(nt, mapping.outputs.get("Vector"), sky.inputs.get("Vector"))
-
-    # Mix env/sky into background color through contrast
-    # Mix: A=sky color, B=env color, factor picks env
-    if "A" in mix.inputs:
-        _link(nt, sky.outputs.get("Color"), mix.inputs["A"])
-    if "B" in mix.inputs:
-        _link(nt, env.outputs.get("Color"), mix.inputs["B"])
-    mix_out = mix.outputs.get("Result") or mix.outputs.get("Color")
-    _link(nt, mix_out, gamma.inputs.get("Color"))
-    _link(nt, gamma.outputs.get("Color"), bg.inputs.get("Color"))
-    _link(nt, bg.outputs.get("Background"), out.inputs.get("Surface"))
+    _link(nt, color.outputs["Color"], _socket(mix.inputs, "A_Color"))
+    _link(nt, sky.outputs["Color"], _socket(mix.inputs, "B_Color"))
+    _link(nt, _socket(mix.outputs, "Result_Color"), contrast.inputs[0])
+    _link(nt, contrast.outputs[0], clamp.inputs[0])
+    _link(nt, clamp.outputs[0], bg.inputs["Color"])
+    _link(nt, bg.outputs["Background"], out.inputs["Surface"])
 
     out.is_active_output = True
     return {
@@ -92,76 +106,45 @@ def ensure_world_nodes(scene):
         "nt": nt,
         "output": out,
         "background": bg,
-        "env": env,
-        "sky": sky,
+        "clamp": clamp,
+        "contrast": contrast,
         "mix": mix,
-        "gamma": gamma,
-        "mapping": mapping,
-        "texcoord": tc,
+        "color": color,
+        "sky": sky,
     }
 
 
 def apply_world_settings(scene, settings):
-    """Drive world nodes from a settings dict. Keys are optional."""
+    """Drive world nodes from a settings dict. Keys are optional:
+    strength, color, env_mix (0 = solid color, 1 = sky), contrast, rotation."""
     nodes = ensure_world_nodes(scene)
     bg = nodes["background"]
-    env = nodes["env"]
-    sky = nodes["sky"]
+    color = nodes["color"]
     mix = nodes["mix"]
-    gamma = nodes["gamma"]
-    mapping = nodes["mapping"]
+    contrast = nodes["contrast"]
+    sky = nodes["sky"]
 
     if "strength" in settings:
         bg.inputs["Strength"].default_value = float(settings["strength"])
     if "color" in settings:
         c = settings["color"]
-        bg.inputs["Color"].default_value = (float(c[0]), float(c[1]), float(c[2]), 1.0)
-        # also tint mix result by setting mix A/B baseline when no env
-    if "env_path" in settings:
-        path = settings["env_path"]
-        if path:
-            try:
-                img = bpy.data.images.load(path, check_existing=True)
-                env.image = img
-                mix.inputs["Factor"].default_value = 1.0
-            except Exception:
-                mix.inputs["Factor"].default_value = 0.0
-        else:
-            env.image = None
-            mix.inputs["Factor"].default_value = 0.0
-    if "use_sky" in settings:
-        # when no env, factor 0 uses sky
-        if not settings["use_sky"] and not env.image:
-            # keep env mix at 0; sky still drives through A
-            pass
+        color.outputs["Color"].default_value = (float(c[0]), float(c[1]), float(c[2]), 1.0)
     if "env_mix" in settings:
-        mix.inputs["Factor"].default_value = float(settings["env_mix"])
+        _socket(mix.inputs, "Factor_Float").default_value = float(settings["env_mix"])
     if "contrast" in settings:
-        # Gamma node: >1 softens mid contrast, <1 increases; map intuitive control
-        c = max(0.1, float(settings["contrast"]))
-        gamma.inputs["Gamma"].default_value = 2.0 - c  # 1.0 contrast -> gamma 1
+        # Contrast around a 0.5 pivot: out = (in - 0.5) * k + 0.5 = in * k + 0.5 * (1 - k)
+        k = max(0.0, float(settings["contrast"]))
+        off = 0.5 * (1.0 - k)
+        contrast.inputs[1].default_value = (k, k, k)
+        contrast.inputs[2].default_value = (off, off, off)
     if "rotation" in settings:
-        mapping.inputs["Rotation"].default_value[2] = float(settings["rotation"])
-    if "sky_turbidity" in settings and hasattr(sky, "sky_type"):
-        try:
-            sky.turbidity = float(settings["sky_turbidity"])
-        except Exception:
-            pass
-    if "sky_strength" in settings:
-        # sky strength is through its color/params; we control via background strength mainly
-        pass
-
-    # Store scenario color on background when env not active
-    if "color" in settings and (not env.image) and mix.inputs["Factor"].default_value <= 0.0:
-        # push color through sky node not directly possible; set bg color directly
-        # disconnect mix? easier: set mix A to color
-        if "A" in mix.inputs:
-            c = settings["color"]
-            mix.inputs["A"].default_value = (float(c[0]), float(c[1]), float(c[2]), 1.0)
+        # The sky's sun azimuth is the working rotation control (the sky's
+        # Vector input is not exposed in Blender 5.x).
+        sky.sun_rotation = float(settings["rotation"])
 
 
-def ensure_light_node(light_obj, role="KEY"):
-    """Ensure a light uses nodes and has Gaffer-controlled emission."""
+def ensure_light_node(light_obj):
+    """Ensure a light uses nodes and has a Gaffer-controlled emission node."""
     light = light_obj.data
     if hasattr(light, "use_nodes"):
         light.use_nodes = True
@@ -178,7 +161,6 @@ def ensure_light_node(light_obj, role="KEY"):
         emit = nt.nodes.new("ShaderNodeEmission")
         emit.name = f"{TAG}_EMISSION"
         emit.location = (0, 0)
-    # link
     for l in list(out.inputs["Surface"].links):
         nt.links.remove(l)
     nt.links.new(emit.outputs["Emission"], out.inputs["Surface"])
@@ -187,10 +169,11 @@ def ensure_light_node(light_obj, role="KEY"):
 
 
 def apply_light_settings(light_obj, color, energy):
+    """Brightness and color live on the light data, which both EEVEE and Cycles
+    read. The emission node keeps strength 1 so brightness is set in one place."""
     emit = ensure_light_node(light_obj)
     if emit:
         emit.inputs["Color"].default_value = (float(color[0]), float(color[1]), float(color[2]), 1.0)
-        emit.inputs["Strength"].default_value = float(energy)
-    # also set light data for viewport/Eevee consistency
+        emit.inputs["Strength"].default_value = 1.0
     light_obj.data.energy = float(energy)
     light_obj.data.color = (float(color[0]), float(color[1]), float(color[2]))

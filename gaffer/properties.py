@@ -11,7 +11,14 @@ from bpy.props import (
     StringProperty,
     CollectionProperty,
 )
-from .presets import SCENARIO_ITEMS, get_scenario
+from .presets import (
+    SCENARIO_ITEMS,
+    SHADOW_ITEMS,
+    DEFAULT_SHADOW_STYLE,
+    PRESET_ITEMS,
+    PRESET_BUNDLES,
+    get_scenario,
+)
 from .nodes import apply_world_settings
 from .rig import apply_rig
 from .color_grade import grade_from_image
@@ -149,6 +156,14 @@ def _on_morph(self, context):
     _apply_all(self, context)
 
 
+def _on_preset(self, context):
+    if self.preset == "NONE":
+        return
+    bundle = PRESET_BUNDLES[self.preset]
+    self.scenario = bundle["look"]
+    self.shadow_style = bundle["style"]
+
+
 class GafferScenario(bpy.types.PropertyGroup):
     name: StringProperty(name="Name")
     world_color: FloatVectorProperty(name="World Color", subtype='COLOR', size=3, min=0, max=1, default=(0.8, 0.8, 0.8))
@@ -156,6 +171,7 @@ class GafferScenario(bpy.types.PropertyGroup):
     env_mix: FloatProperty(name="Env Mix", default=0.0, min=0, max=1)
     contrast: FloatProperty(name="Contrast", default=1.0, min=0.1, max=3)
     world_rotation: FloatProperty(name="World Rotation", default=0.0, subtype='ANGLE')
+    shadow_style: EnumProperty(name="Shadow Style", items=SHADOW_ITEMS, default=DEFAULT_SHADOW_STYLE)
     intensity: FloatProperty(name="Intensity", default=1.0, min=0, max=5)
     temperature: FloatProperty(name="Temperature", default=6500, min=2000, max=12000)
 
@@ -171,11 +187,23 @@ class GafferScenario(bpy.types.PropertyGroup):
 
 
 class GafferSettings(bpy.types.PropertyGroup):
+    preset: EnumProperty(
+        name="Preset",
+        items=PRESET_ITEMS,
+        default="NONE",
+        update=_on_preset,
+    )
     scenario: EnumProperty(
         name="Scenario",
         items=SCENARIO_ITEMS,
         default="SOFT_STUDIO",
         update=_on_scenario,
+    )
+    shadow_style: EnumProperty(
+        name="Shadow Style",
+        items=SHADOW_ITEMS,
+        default=DEFAULT_SHADOW_STYLE,
+        update=_apply_all,
     )
     intensity: FloatProperty(name="Intensity", default=1.0, min=0.0, max=5.0, update=_apply_all)
     temperature: FloatProperty(name="Temperature", default=6500.0, min=2000.0, max=12000.0, update=_apply_all)
@@ -185,10 +213,6 @@ class GafferSettings(bpy.types.PropertyGroup):
     world_strength: FloatProperty(name="World Strength", default=0.8, min=0.0, max=20.0, update=_apply_all)
     world_rotation: FloatProperty(name="World Rotation", default=0.0, subtype='ANGLE', update=_apply_all)
     env_mix: FloatProperty(name="Env/Sky Mix", default=0.0, min=0.0, max=1.0, update=_apply_all)
-
-    rig_location: FloatVectorProperty(name="Rig Location", subtype='TRANSLATION', size=3, default=(0, 0, 0), update=_apply_all)
-    rig_rotation: FloatProperty(name="Rig Rotation", default=0.0, subtype='ANGLE', update=_apply_all)
-    rig_scale: FloatProperty(name="Rig Scale", default=1.0, min=0.1, max=10.0, update=_apply_all)
 
     key_energy: FloatProperty(name="Key Energy", default=800.0, min=0.0, max=10000.0, update=_apply_all)
     key_color: FloatVectorProperty(name="Key Color", subtype='COLOR', size=3, min=0, max=1, default=(1, 0.98, 0.95), update=_apply_all)

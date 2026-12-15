@@ -2,6 +2,8 @@
 
 import bpy
 
+from .presets import get_shadow_style
+
 
 class GAFFER_UL_scenarios(bpy.types.UIList):
     def draw_item(self, context, layout, data, item, icon, active_data, active_propname, index):
@@ -21,10 +23,16 @@ class GAFFER_PT_main(bpy.types.Panel):
         row = layout.row(align=True)
         row.operator("gaffer.build", icon='TOOL_SETTINGS', text="Build / Refresh Gaffer")
         row.operator("gaffer.live_preview", icon='RESTRICT_VIEW_OFF', text="Live")
+        layout.prop(s, "preset")
         layout.prop(s, "scenario")
+        layout.prop(s, "shadow_style")
         layout.prop(s, "intensity", slider=True)
         layout.prop(s, "temperature")
         layout.prop(s, "contrast", slider=True)
+        layout.separator()
+        if get_shadow_style(s.shadow_style).get("halftone"):
+            layout.label(text="Halftone applies to Render Still output only", icon='INFO')
+        layout.operator("gaffer.render_still", icon='RENDER_STILL')
 
 
 class GAFFER_PT_world(bpy.types.Panel):
@@ -56,11 +64,15 @@ class GAFFER_PT_rig(bpy.types.Panel):
 
     def draw(self, context):
         layout = self.layout
-        s = context.scene.gaffer
         layout.operator("gaffer.select_rig", icon='OBJECT_DATA')
-        layout.prop(s, "rig_location")
-        layout.prop(s, "rig_rotation")
-        layout.prop(s, "rig_scale")
+        rig = bpy.data.objects.get("Gaffer_Rig")
+        if rig is None:
+            layout.label(text="Build Gaffer first", icon='INFO')
+            return
+        layout.prop(rig, "location")
+        layout.prop(rig, "rotation_euler", index=2, text="Rotation Z")
+        layout.prop(rig, "scale")
+        layout.label(text="Also movable in the viewport (G / R / S)", icon='INFO')
 
 
 class GAFFER_PT_lights(bpy.types.Panel):
