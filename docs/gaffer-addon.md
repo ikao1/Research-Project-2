@@ -3,10 +3,16 @@
 Version 0.4.0.
 
 ## Install
-1. Zip or copy `gaffer/` into Blender addons.
-2. In Blender: Edit > Preferences > Add-ons > Install (if zipped) or place in scripts/addons.
-3. Enable "Gaffer - Stylized Lighting Tool".
-4. Open 3D Viewport > N-panel > **Gaffer**.
+Tested on Blender 5.2.1 (macOS). Other Blender versions are untested.
+
+1. Install the addon into Blender's user scripts folder. Either:
+   - run the install script (overwrites any earlier copy):
+     ```bash
+     /Applications/Blender.app/Contents/MacOS/Blender --background --factory-startup --python install_addon.py
+     ```
+   - or copy the `gaffer/` folder into Blender's `scripts/addons/` folder yourself.
+2. In Blender: Edit > Preferences > Add-ons, search "Gaffer", and tick it.
+3. Open 3D Viewport > N-panel > **Gaffer**, then click **Build / Refresh Gaffer**.
 
 ## GUI -> Nodes/Rig
 All controls drive nodes/lights directly through property update callbacks/operators:
