@@ -1,6 +1,6 @@
 # Gaffer Blender Addon
 
-Version 0.4.0.
+Version 0.5.0.
 
 ## Install
 Tested on Blender 5.2.1 (macOS). Other Blender versions are untested.
@@ -18,7 +18,7 @@ Tested on Blender 5.2.1 (macOS). Other Blender versions are untested.
 All controls drive nodes/lights directly through property update callbacks/operators:
 
 - **Build / Refresh Gaffer**: creates managed world nodes (`GAFFER_*`) and rig objects (`Gaffer_Rig`, Key/Fill/Rim). Rebuild is idempotent and keeps the rig where it is.
-- **Scenario**: applies preset values into scene properties, which update the world nodes and light data.
+- **Scenario**: applies a look's values to the world nodes and lights.
 - **Intensity**: scales world strength and all light energy.
 - **Temperature**: tints the lights (6500 K is neutral; lower is warmer, higher is cooler).
 - **Contrast**: contrast around a 0.5 pivot (1.0 is neutral; higher is punchier).
@@ -37,11 +37,10 @@ The **Grease Pencil** sub-panel targets a Grease Pencil object and drives its la
 - **Opacity**, **Thickness Offset** (`radius_offset`), **Stroke Color** + **Colorize** (`tint_color`/`tint_factor`), **Blend Mode**, **Use Lights**, **Show In Front**.
 - Picking a Stroke Color auto-sets Colorize to 1; Use Lights lets the Gaffer rig shade the strokes.
 
-## Presets
-Three layers, all independent except where a bundle sets them together.
+## Looks and shadow styles
+Two independent controls. Changing one keeps the other.
 
-- **Preset** (top dropdown): one-click bundle that sets a look and a shadow style. "Custom" leaves both as they are.
-- **Scenario** (the look): world color/strength/rotation and key/fill/rim colors, energies and positions. 21 looks: the six classic ones (Golden Hour, Neon Night, Soft Studio, Overcast, Dramatic, Moonlit) plus 15 stylized ones (Cartoon - Day, Cartoon - Sunset, Anime - Flat, Comic - Pop, Pastel - Dream, Noir, Teal & Orange, Horror - Green, Candlelight, Sci-Fi - Ice, Desert - Noon, Vintage - Film, Stage - Spotlight, Blue Hour, Forest - Canopy).
+- **Scenario** (the look): world color, strength and rotation, plus key, fill and rim colors, energies and positions. There are 21 looks: six classic (Golden Hour, Neon Night, Soft Studio, Overcast, Dramatic, Moonlit) and fifteen stylized (Toon Day, Toon Sunset, Anime Flat, Comic Pop, Pastel Dream, Noir, Teal & Orange, Horror Green, Candlelight, Sci-Fi Ice, Desert Noon, Vintage Film, Stage Spotlight, Blue Hour, Forest Canopy).
 - **Shadow Style**: how the lights cast shadows. Changing the look keeps the shadow style.
 
 | Shadow style | What it does |
@@ -58,7 +57,10 @@ Three layers, all independent except where a bundle sets them together.
 
 Shadow styles set each light's area size (penumbra), shadow edge filter, jitter and whether it casts.
 
-**Preset bundles:** Cartoon Halftone, Comic Book, Noir Print, Newsprint Vintage, Anime Cel, Sunset Toon, Stage Shadow.
+## Reset
+- **Reset** (main panel) returns every section to the default look (Soft Studio), with Soft shadows, intensity 1.0 and temperature 6500 K. Undo (Ctrl+Z) works.
+- Each section header has its own reset button. It resets only that section: World, Rig, Lights, Morph, or Grease Pencil.
+- The Scenario Library is never reset. Saved looks are kept.
 
 ## Render Still and halftone
 The halftone shadow styles only change renders, not the viewport. Use **Render Still** in the panel (or `bpy.ops.gaffer.render_still(filepath=...)`).

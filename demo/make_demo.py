@@ -185,20 +185,20 @@ def render_stills(scene, s):
 
 
 def render_bundles(scene, s):
-    """Render the one-click preset bundles through the Render Still operator,
-    so the halftone pass is exercised end to end."""
-    for bundle_key, name in (
-        ("CARTOON_HALFTONE", "cartoon_halftone"),
-        ("COMIC_BOOK", "comic_book"),
-        ("NEWSPRINT_VINTAGE", "newsprint_vintage"),
+    """Render the halftone looks through the Render Still operator, so the
+    halftone pass is exercised end to end."""
+    for look, style, name in (
+        ("CARTOON_DAY", "HALFTONE_CEL", "cartoon_halftone"),
+        ("COMIC_POP", "COMIC_HALFTONE", "comic_book"),
+        ("VINTAGE_FILM", "HALFTONE_SOFT", "newsprint_vintage"),
     ):
-        s.preset = bundle_key
+        s.scenario = look
+        s.shadow_style = style
         path = os.path.join(STILLS, f"{name}.png")
         res = bpy.ops.gaffer.render_still(filepath=path)
         assert res == {"FINISHED"}, res
-        print("BUNDLE", bundle_key, path)
+        print("HALFTONE", style, path)
     # Plain comparison for the halftone still: same look and lights, no dot pass.
-    s.preset = "NONE"
     s.scenario = "CARTOON_DAY"
     s.shadow_style = "CEL_CRISP"
     render_still(scene, os.path.join(STILLS, "cartoon_cel_plain.png"))
@@ -220,7 +220,7 @@ def render_morph(scene, s):
         # Set the target first: morph_target has no update callback.
         s_.morph_target = target
         if s_.scenario != base:
-            s_.scenario = base  # resets morph to 0 and applies the base preset
+            s_.scenario = base  # resets morph to 0 and applies the base look
         s_.morph = t
         rig = bpy.data.objects.get("Gaffer_Rig")
         if rig is not None:

@@ -5,7 +5,7 @@ Run Blender with a window (not --background), then start your screen recording:
     /Applications/Blender.app/Contents/MacOS/Blender --factory-startup --python demo/record_showcase.py
 
 The walkthrough runs for about 95 seconds, then stops and leaves Blender open.
-It steps through: a solo look, a preset bundle, a look cycle, a shadow-style
+It steps through: a solo look, a look with its shadow style, a look cycle, a shadow-style
 cycle, a morph sweep, a rig move (the lights re-aim), and a before/after of the
 halftone pass.
 
@@ -83,12 +83,11 @@ def build_steps(scene):
         setattr(obj, attr, value)
 
     steps = []
-    steps.append((3.0, lambda: (set_(s, "preset", "NONE"), set_(s, "scenario", "SOFT_STUDIO"),
-                                set_(s, "shadow_style", "SOFT"))))
+    steps.append((3.0, lambda: (set_(s, "scenario", "SOFT_STUDIO"), set_(s, "shadow_style", "SOFT"))))
 
-    # One-click bundle: sets the look and the shadow style together.
-    steps.append((3.5, lambda: set_(s, "preset", "CARTOON_HALFTONE")))
-    steps.append((0.2, lambda: set_(s, "preset", "NONE")))
+    # A look and its shadow style set together.
+    steps.append((3.5, lambda: (set_(s, "scenario", "CARTOON_DAY"),
+                                set_(s, "shadow_style", "HALFTONE_CEL"))))
 
     # Looks, one after another.
     for look in ("GOLDEN_HOUR", "NEON_NIGHT", "DRAMATIC", "COMIC_POP", "NOIR",
