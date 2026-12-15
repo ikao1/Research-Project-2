@@ -21,40 +21,9 @@ from .presets import (
 from .nodes import apply_world_settings
 from .rig import apply_rig
 from .color_grade import grade_from_image
-from . import greasepencil
 
 
 _UPDATING = set()
-_GP_UPDATING = set()
-
-
-def _apply_gp(self, context):
-    scene = context.scene if context and getattr(context, "scene", None) else bpy.context.scene
-    if not scene:
-        return
-    sid = scene.as_pointer()
-    if sid in _GP_UPDATING:
-        return
-    greasepencil.apply(scene)
-
-
-def _on_gp_target(self, context):
-    scene = context.scene if context and getattr(context, "scene", None) else bpy.context.scene
-    if not scene:
-        return
-    sid = scene.as_pointer()
-    _GP_UPDATING.add(sid)
-    try:
-        greasepencil.sync_from_object(scene)
-    finally:
-        _GP_UPDATING.discard(sid)
-    greasepencil.apply(scene)
-
-
-def _on_gp_color(self, context):
-    if self.gp_colorize <= 0.001 and tuple(self.gp_tint_color) != (0.0, 0.0, 0.0):
-        self.gp_colorize = 1.0
-    _apply_gp(self, context)
 
 
 def _apply_all(self, context):
@@ -157,6 +126,7 @@ def _on_morph(self, context):
 
 class GafferScenario(bpy.types.PropertyGroup):
     name: StringProperty(name="Name")
+    look: StringProperty(name="Look", description="Scenario look the entry was saved from")
     world_color: FloatVectorProperty(name="World Color", subtype='COLOR', size=3, min=0, max=1, default=(0.8, 0.8, 0.8))
     world_strength: FloatProperty(name="World Strength", default=1.0, min=0, max=20)
     env_mix: FloatProperty(name="Env Mix", default=0.0, min=0, max=1)
@@ -218,28 +188,13 @@ class GafferSettings(bpy.types.PropertyGroup):
     morph_target: EnumProperty(name="Morph Target", items=SCENARIO_ITEMS, default="NEON_NIGHT")
     morph: FloatProperty(name="Morph", default=0.0, min=0.0, max=1.0, update=lambda self, ctx: _on_morph(self, ctx))
 
-    # --- Grease Pencil controls ---
-    gp_object: PointerProperty(
-        name="Grease Pencil",
-        type=bpy.types.Object,
-        poll=greasepencil.poll_gp,
-        update=_on_gp_target,
-    )
-    gp_layer_index: IntProperty(name="Layer", default=0, min=0, update=_apply_gp)
-    gp_layer_opacity: FloatProperty(name="Opacity", default=1.0, min=0.0, max=1.0, update=_apply_gp)
-    gp_stroke_radius: FloatProperty(name="Thickness Offset", default=0.0, min=-10.0, max=10.0, update=_apply_gp)
-    gp_tint_color: FloatVectorProperty(name="Stroke Color", subtype='COLOR', size=3, min=0.0, max=1.0, default=(1.0, 1.0, 1.0), update=_on_gp_color)
-    gp_colorize: FloatProperty(name="Colorize", description="How strongly the stroke color tints the layer", default=1.0, min=0.0, max=1.0, update=_apply_gp)
-    gp_use_lights: BoolProperty(name="Use Lights", description="Let the Gaffer light rig shade the strokes", default=True, update=_apply_gp)
-    gp_blend_mode: EnumProperty(name="Blend Mode", items=greasepencil.BLEND_MODES, default='REGULAR', update=_apply_gp)
-    gp_show_in_front: BoolProperty(name="Show In Front", default=True, update=_apply_gp)
 
 
 # --- Reset -----------------------------------------------------------------
 # Each section resets only its own settings to the default look. The Scenario
 # Library is saved data and is never reset.
 
-RESET_SECTIONS = ("world", "rig", "lights", "morph", "grease_pencil")
+RESET_SECTIONS = ("world", "rig", "lights", "morph")
 
 
 def reset_world(scene):
@@ -275,23 +230,11 @@ def reset_morph(scene):
         s.morph = 0.0
 
 
-def reset_grease_pencil(scene):
-    s = scene.gaffer
-    s.gp_layer_opacity = 1.0
-    s.gp_stroke_radius = 0.0
-    s.gp_tint_color = (1.0, 1.0, 1.0)
-    s.gp_colorize = 1.0
-    s.gp_use_lights = True
-    s.gp_blend_mode = 'REGULAR'
-    s.gp_show_in_front = True
-
-
 _SECTION_RESETS = {
     "world": reset_world,
     "rig": reset_rig,
     "lights": reset_lights,
     "morph": reset_morph,
-    "grease_pencil": reset_grease_pencil,
 }
 
 

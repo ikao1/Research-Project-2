@@ -178,27 +178,13 @@ assert bpy.data.objects['Gaffer_Fill'].data.use_shadow is False
 s.shadow_style = 'SOFT'
 s.scenario = 'SOFT_STUDIO'
 
-# --- Grease Pencil controls ----------------------------------------------
-assert bpy.ops.gaffer.gp_create() == {'FINISHED'}
-gp = s.gp_object
-assert gp is not None and gp.type == 'GREASEPENCIL', gp
-assert bpy.ops.gaffer.gp_add_layer() == {'FINISHED'}
-assert len(gp.data.layers) == 2, len(gp.data.layers)
-s.gp_layer_index = 1
-s.gp_layer_opacity = 0.4
-s.gp_stroke_radius = 2.0
-s.gp_tint_color = (1.0, 0.0, 0.0)
-s.gp_blend_mode = 'MULTIPLY'
-s.gp_use_lights = False
-layer = gp.data.layers[1]
-assert close(layer.opacity, 0.4, 1e-3), layer.opacity
-assert close(layer.radius_offset, 2.0, 1e-3), layer.radius_offset
-assert close(layer.tint_color[0], 1.0, 1e-3) and close(layer.tint_color[1], 0.0, 1e-3), tuple(layer.tint_color)
-assert layer.blend_mode == 'MULTIPLY', layer.blend_mode
-assert layer.use_lights is False
-# Picking a stroke color auto-sets Colorize to 1.
-assert close(s.gp_colorize, 1.0, 1e-3), s.gp_colorize
-print('grease pencil ok')
+# --- Grease Pencil section is removed --------------------------------------
+assert not hasattr(s, 'gp_object'), 'Grease Pencil properties must be gone'
+for _gp_op in ('GAFFER_OT_gp_create', 'GAFFER_OT_gp_pick_active', 'GAFFER_OT_gp_add_layer'):
+    assert not hasattr(bpy.types, _gp_op), ('Grease Pencil operator must be gone', _gp_op)
+import importlib.util
+assert importlib.util.find_spec('gaffer.greasepencil') is None, 'greasepencil module must be removed'
+print('grease pencil removed ok')
 
 # --- halftone math -------------------------------------------------------
 import numpy as np
@@ -315,17 +301,82 @@ rig_obj.location = (1.0, 2.0, 3.0)
 bpy.ops.gaffer.reset_section(section='rig')
 assert all(close(v, 0.0, 1e-4) for v in rig_obj.location), tuple(rig_obj.location)
 
-# grease pencil section resets the panel values and the targeted layer
-s.gp_layer_opacity = 0.2
-bpy.ops.gaffer.reset_section(section='grease_pencil')
-assert close(s.gp_layer_opacity, 1.0), s.gp_layer_opacity
-assert close(gp.data.layers[1].opacity, 1.0, 1e-3), gp.data.layers[1].opacity
 
 # the scenario library survives a reset
 saved_before = len(s.saved_scenarios)
 bpy.ops.gaffer.reset_all()
 assert len(s.saved_scenarios) == saved_before, 'reset must not delete saved looks'
 print('reset ok')
+
+# --- scenario library: Load restores every saved field -------------------
+s.scenario = 'SOFT_STUDIO'
+s.shadow_style = 'HARD_KEY_SOFT_FILL'
+s.intensity = 1.25
+s.temperature = 5200.0
+s.contrast = 1.1
+s.world_color = (0.2, 0.4, 0.6)
+s.world_strength = 1.7
+s.world_rotation = 0.3
+s.key_energy = 640.0
+s.key_color = (1.0, 0.5, 0.25)
+s.key_offset = (1.5, -2.0, 2.2)
+s.fill_energy = 210.0
+s.rim_energy = 333.0
+bpy.ops.gaffer.save_scenario(name='LoadCheck')
+load_idx = len(s.saved_scenarios) - 1
+assert s.saved_index == load_idx
+
+# move everything away from the snapshot
+s.scenario = 'NOIR'
+s.shadow_style = 'SHADOWLESS'
+s.intensity = 0.4
+s.temperature = 9000.0
+s.world_strength = 0.2
+s.key_energy = 10.0
+
+s.saved_index = load_idx
+assert bpy.ops.gaffer.load_scenario() == {'FINISHED'}
+assert close(s.intensity, 1.25, 1e-4), s.intensity
+assert close(s.temperature, 5200.0, 1e-2), s.temperature
+assert close(s.contrast, 1.1, 1e-4), s.contrast
+assert all(close(a, b, 1e-4) for a, b in zip(s.world_color, (0.2, 0.4, 0.6))), tuple(s.world_color)
+assert close(s.world_strength, 1.7, 1e-4), s.world_strength
+assert close(s.world_rotation, 0.3, 1e-4), s.world_rotation
+assert close(s.key_energy, 640.0, 1e-3), s.key_energy
+assert all(close(a, b, 1e-4) for a, b in zip(s.key_color, (1.0, 0.5, 0.25))), tuple(s.key_color)
+assert all(close(a, b, 1e-4) for a, b in zip(s.key_offset, (1.5, -2.0, 2.2))), tuple(s.key_offset)
+assert close(s.fill_energy, 210.0, 1e-3), s.fill_energy
+assert close(s.rim_energy, 333.0, 1e-3), s.rim_energy
+assert s.shadow_style == 'HARD_KEY_SOFT_FILL', s.shadow_style
+assert s.scenario == 'SOFT_STUDIO', s.scenario
+
+# the scene follows the loaded values, not only the panel
+key_data = bpy.data.objects['Gaffer_Key'].data
+assert close(key_data.energy, 640.0 * 1.25, 1e-2), key_data.energy
+assert close(key_data.size, BASE_SIZE['key'] * 0.3, 1e-4), key_data.size
+assert bpy.data.objects['Gaffer_Fill'].data.use_shadow is True
+bg_node = bpy.context.scene.world.node_tree.nodes['GAFFER_BACKGROUND']
+assert close(bg_node.inputs['Strength'].default_value, 1.7 * 1.25, 1e-3), bg_node.inputs['Strength'].default_value
+
+# Load follows the selected row
+s.scenario = 'SOFT_STUDIO'
+s.intensity = 2.0
+bpy.ops.gaffer.save_scenario(name='SecondSnap')
+second_idx = len(s.saved_scenarios) - 1
+s.saved_index = load_idx
+bpy.ops.gaffer.load_scenario()
+assert close(s.intensity, 1.25, 1e-4), 'first row must load its own values'
+s.saved_index = second_idx
+bpy.ops.gaffer.load_scenario()
+assert close(s.intensity, 2.0, 1e-4), 'second row must load its own values'
+
+# an empty library cancels with a message instead of silently doing nothing
+while len(s.saved_scenarios):
+    s.saved_scenarios.remove(0)
+assert bpy.ops.gaffer.load_scenario() == {'CANCELLED'}
+bpy.ops.gaffer.save_scenario(name='Restored')
+s.intensity = 1.0
+print('load ok')
 
 # --- panel draw code runs and uses real property and icon names -----------
 # A stand-in layout records every call. Blender only draws the Gaffer tab when

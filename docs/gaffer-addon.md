@@ -1,6 +1,6 @@
 # Gaffer Blender Addon
 
-Version 0.5.0.
+Version 0.6.0.
 
 ## Install
 Tested on Blender 5.2.1 (macOS). Other Blender versions are untested.
@@ -29,14 +29,6 @@ All controls drive nodes/lights directly through property update callbacks/opera
 - **Morph / Grade**: morph interpolates from the current scenario to the morph target (0 = scenario, 1 = target). Grade From Reference samples a Blender image and drives world/light colors and contrast.
 - **Live Preview**: switches 3D viewports to Rendered shading with scene lights/world so slider changes are visible immediately (also applied on Build/Refresh). Material Preview ignores scene lights/world, which can make the controls appear to do nothing.
 
-## Grease Pencil
-The **Grease Pencil** sub-panel targets a Grease Pencil object and drives its layers directly, no layer/material editing required:
-
-- **New / Pick Active**: create a GP object (one layer + material) or target the active GP object.
-- **Layer**: choose the active layer; **Add Layer** appends one.
-- **Opacity**, **Thickness Offset** (`radius_offset`), **Stroke Color** + **Colorize** (`tint_color`/`tint_factor`), **Blend Mode**, **Use Lights**, **Show In Front**.
-- Picking a Stroke Color auto-sets Colorize to 1; Use Lights lets the Gaffer rig shade the strokes.
-
 ## Looks and shadow styles
 Two independent controls. Changing one keeps the other.
 
@@ -59,7 +51,7 @@ Shadow styles set each light's area size (penumbra), shadow edge filter, jitter 
 
 ## Reset
 - **Reset** (main panel) returns every section to the default look (Soft Studio), with Soft shadows, intensity 1.0 and temperature 6500 K. Undo (Ctrl+Z) works.
-- Each section header has its own reset button. It resets only that section: World, Rig, Lights, Morph, or Grease Pencil.
+- Each section header has its own reset button. It resets only that section: World, Rig, Lights, or Morph.
 - The Scenario Library is never reset. Saved looks are kept.
 
 ## Render Still and halftone

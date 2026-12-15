@@ -15,6 +15,7 @@ Demo: `demo/make_demo.py` renders the look stills, the graded still, the halfton
 
 ## Changelog
 
+- **2026-12-15** — v0.6.0: removed the Grease Pencil section. v0.5.0: removed the Preset option, renamed looks, added icons and reset buttons. Scenario Library: Load restores the look name, and the panel says when the library is empty.
 - **2026-12-14** — v0.4.0: 15 new stylized looks (21 total); nine shadow styles including crisp cel and halftone; seven one-click preset bundles; Render Still operator with a key-only shadow mask for the halftone dot pass (renders only, not live in the viewport).
 - **2026-12-14** — v0.3.0: fixed world color and rotation never reaching the render, contrast now a real contrast curve, rig can be moved in the viewport without sliders resetting it, rebuild keeps the rig position; added demo scene, stills, graded still and morph video; tests extended.
 - **2026-12-01** — `9f91c01` Add Live Preview and Grease Pencil controls: Build/Live switch viewports to Rendered shading so node/light changes are visible; new Grease Pencil panel drives layer opacity, thickness, tint, blend mode and light response.

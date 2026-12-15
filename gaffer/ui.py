@@ -52,19 +52,6 @@ ICONS = {
     "morph_target": "COLOR",
     "reference": "IMAGE_DATA",
     "grade": "EYEDROPPER",
-    # Grease Pencil
-    "gp": "OUTLINER_OB_GREASEPENCIL",
-    "gp_new": "ADD",
-    "gp_pick": "EYEDROPPER",
-    "gp_layer": "LAYER_ACTIVE",
-    "gp_add_layer": "LAYER_USED",
-    "gp_opacity": "HIDE_OFF",
-    "gp_thickness": "BRUSH_DATA",
-    "gp_color": "COLOR",
-    "gp_colorize": "MOD_TINT",
-    "gp_blend": "NODETREE",
-    "gp_lights": "OUTLINER_OB_LIGHT",
-    "gp_front": "SHADING_WIRE",
 }
 
 # (label, icon key, energy prop, color prop, offset prop)
@@ -209,7 +196,11 @@ class GAFFER_PT_library(bpy.types.Panel):
         col = row.column(align=True)
         col.operator("gaffer.save_scenario", icon=ICONS["library_add"], text="")
         col.operator("gaffer.delete_scenario", icon=ICONS["library_remove"], text="")
-        layout.operator("gaffer.load_scenario", icon=ICONS["library_load"])
+        if not s.saved_scenarios:
+            layout.label(text="Library is empty. Press + to save the current look.", icon=ICONS["info"])
+        load = layout.row()
+        load.enabled = len(s.saved_scenarios) > 0
+        load.operator("gaffer.load_scenario", icon=ICONS["library_load"])
 
 
 class GAFFER_PT_morph(bpy.types.Panel):
@@ -234,46 +225,6 @@ class GAFFER_PT_morph(bpy.types.Panel):
         layout.operator("gaffer.grade_reference", icon=ICONS["grade"])
 
 
-class GAFFER_PT_grease_pencil(bpy.types.Panel):
-    bl_label = "Grease Pencil"
-    bl_idname = "GAFFER_PT_grease_pencil"
-    bl_space_type = 'VIEW_3D'
-    bl_region_type = 'UI'
-    bl_category = "Gaffer"
-    bl_parent_id = "GAFFER_PT_main"
-    bl_options = {'DEFAULT_CLOSED'}
-
-    def draw_header(self, context):
-        _header(self.layout, "gp", "grease_pencil")
-
-    def draw(self, context):
-        layout = self.layout
-        s = context.scene.gaffer
-        row = layout.row(align=True)
-        row.operator("gaffer.gp_create", icon=ICONS["gp_new"], text="New")
-        row.operator("gaffer.gp_pick_active", icon=ICONS["gp_pick"], text="Pick Active")
-        obj = s.gp_object
-        if obj is None or obj.type != 'GREASEPENCIL':
-            layout.label(text="Select a Grease Pencil object", icon=ICONS["info"])
-            return
-        box = layout.box()
-        box.label(text=obj.name, icon=ICONS["gp"])
-        layers = obj.data.layers
-        box.label(text=f"Layers: {len(layers)}")
-        if len(layers):
-            idx = min(max(s.gp_layer_index, 0), len(layers) - 1)
-            box.label(text=f"Active: {layers[idx].name}", icon=ICONS["gp_layer"])
-            box.prop(s, "gp_layer_index", icon=ICONS["gp_layer"])
-        box.operator("gaffer.gp_add_layer", icon=ICONS["gp_add_layer"], text="Add Layer")
-        box.prop(s, "gp_layer_opacity", slider=True, icon=ICONS["gp_opacity"])
-        box.prop(s, "gp_stroke_radius", slider=True, icon=ICONS["gp_thickness"])
-        box.prop(s, "gp_tint_color", icon=ICONS["gp_color"])
-        box.prop(s, "gp_colorize", slider=True, icon=ICONS["gp_colorize"])
-        box.prop(s, "gp_blend_mode", icon=ICONS["gp_blend"])
-        box.prop(s, "gp_use_lights", icon=ICONS["gp_lights"])
-        box.prop(s, "gp_show_in_front", icon=ICONS["gp_front"])
-
-
 CLASSES = (
     GAFFER_UL_scenarios,
     GAFFER_PT_main,
@@ -282,7 +233,6 @@ CLASSES = (
     GAFFER_PT_lights,
     GAFFER_PT_library,
     GAFFER_PT_morph,
-    GAFFER_PT_grease_pencil,
 )
 
 
