@@ -94,11 +94,21 @@ def _temperature_tint(temperature):
     return (1.0 - 0.25 * t, 1.0 - 0.08 * t, 1.0)
 
 
+def _set_if_changed(data, attr, value):
+    """Skip no-op writes. Assigning an RNA property always triggers an update."""
+    current = getattr(data, attr)
+    if isinstance(value, float):
+        if abs(current - value) > 1e-9:
+            setattr(data, attr, value)
+    elif current != value:
+        setattr(data, attr, value)
+
+
 def _apply_shadow_style(light_obj, role, cfg):
-    light_obj.data.size = BASE_SIZE[role] * cfg["size"]
-    light_obj.data.shadow_filter_radius = cfg["filter"]
-    light_obj.data.use_shadow_jitter = cfg["jitter"]
-    light_obj.data.use_shadow = cfg["cast"]
+    _set_if_changed(light_obj.data, "size", BASE_SIZE[role] * cfg["size"])
+    _set_if_changed(light_obj.data, "shadow_filter_radius", float(cfg["filter"]))
+    _set_if_changed(light_obj.data, "use_shadow_jitter", bool(cfg["jitter"]))
+    _set_if_changed(light_obj.data, "use_shadow", bool(cfg["cast"]))
 
 
 def apply_rig(scene):

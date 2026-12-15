@@ -51,8 +51,8 @@ def _named(nt, bl_idname, name, label=None, location=(0, 0)):
             nt.nodes.remove(node)
         node = nt.nodes.new(bl_idname)
         node.name = name
-    node.label = label or name.replace(f"{TAG}_", "").replace("_", " ").title()
-    node.location = location
+        node.label = label or name.replace(f"{TAG}_", "").replace("_", " ").title()
+        node.location = location
     return node
 
 
@@ -87,11 +87,18 @@ def ensure_world_nodes(scene):
     color = _named(nt, "ShaderNodeRGB", f"{TAG}_COLOR", "Gaffer Color", (-150, 150))
     sky = _named(nt, "ShaderNodeTexSky", f"{TAG}_SKY", "Gaffer Sky", (-150, -100))
 
-    mix.data_type = "RGBA"
-    mix.clamp_factor = True
-    contrast.operation = "MULTIPLY_ADD"
-    clamp.operation = "MAXIMUM"
-    clamp.inputs[1].default_value = (0.0, 0.0, 0.0)
+    # Assigning an RNA property triggers an update even when the value is
+    # unchanged, so only write the fixed settings when they differ.
+    if mix.data_type != "RGBA":
+        mix.data_type = "RGBA"
+    if not mix.clamp_factor:
+        mix.clamp_factor = True
+    if contrast.operation != "MULTIPLY_ADD":
+        contrast.operation = "MULTIPLY_ADD"
+    if clamp.operation != "MAXIMUM":
+        clamp.operation = "MAXIMUM"
+    if tuple(clamp.inputs[1].default_value) != (0.0, 0.0, 0.0):
+        clamp.inputs[1].default_value = (0.0, 0.0, 0.0)
 
     _link(nt, color.outputs["Color"], _socket(mix.inputs, "A_Color"))
     _link(nt, sky.outputs["Color"], _socket(mix.inputs, "B_Color"))
@@ -161,10 +168,15 @@ def ensure_light_node(light_obj):
         emit = nt.nodes.new("ShaderNodeEmission")
         emit.name = f"{TAG}_EMISSION"
         emit.location = (0, 0)
-    for l in list(out.inputs["Surface"].links):
-        nt.links.remove(l)
-    nt.links.new(emit.outputs["Emission"], out.inputs["Surface"])
-    out.is_active_output = True
+    # Relink only when needed. Removing and re-adding the same link on every
+    # slider change makes EEVEE resync the light.
+    surface = out.inputs["Surface"]
+    if not (len(surface.links) == 1 and surface.links[0].from_node == emit):
+        for l in list(surface.links):
+            nt.links.remove(l)
+        nt.links.new(emit.outputs["Emission"], surface)
+    if not out.is_active_output:
+        out.is_active_output = True
     return emit
 
 
