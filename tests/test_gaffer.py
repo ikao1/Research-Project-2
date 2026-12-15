@@ -281,4 +281,16 @@ assert render_scene.render.image_settings.file_format == old_fmt
 render_scene.render.resolution_x, render_scene.render.resolution_y = old_res
 s.shadow_style = 'SOFT'
 
+# --- viewport: Gaffer scenes open in Rendered shading --------------------
+from gaffer.operators import set_rendered_everywhere
+set_rendered_everywhere()  # no windows in background: must be a safe no-op
+assert any(getattr(h, '__name__', '') == '_on_file_loaded' for h in bpy.app.handlers.load_post), 'load handler missing'
+
+# --- light node: repeated updates must not stack links -------------------
+light_out = bpy.data.objects['Gaffer_Key'].data.node_tree.nodes['GAFFER_LIGHT_OUTPUT']
+for v in (300.0, 500.0, 900.0):
+    s.key_energy = v
+assert len(light_out.inputs['Surface'].links) == 1, 'light output must keep one link'
+s.key_energy = 900.0
+
 print('GAFFER_TEST_OK')
