@@ -81,7 +81,7 @@ SCENARIOS = {
 
     # --- Stylized looks ------------------------------------------------
     "CARTOON_DAY": {
-        "label": "Cartoon - Day",
+        "label": "Toon Day",
         "world_color": (0.45, 0.75, 1.0),
         "world_strength": 0.9,
         "env_mix": 0.0,
@@ -92,7 +92,7 @@ SCENARIOS = {
         "rim": {"energy": 400, "color": (0.9, 0.97, 1.0), "pos": (-1.0, 3.0, 2.5)},
     },
     "CARTOON_SUNSET": {
-        "label": "Cartoon - Sunset",
+        "label": "Toon Sunset",
         "world_color": (1.0, 0.55, 0.5),
         "world_strength": 0.7,
         "env_mix": 0.0,
@@ -103,7 +103,7 @@ SCENARIOS = {
         "rim": {"energy": 450, "color": (1.0, 0.5, 0.7), "pos": (-1.0, 3.0, 2.0)},
     },
     "ANIME_FLAT": {
-        "label": "Anime - Flat",
+        "label": "Anime Flat",
         "world_color": (0.85, 0.9, 1.0),
         "world_strength": 1.2,
         "env_mix": 0.0,
@@ -114,7 +114,7 @@ SCENARIOS = {
         "rim": {"energy": 250, "color": (0.6, 0.8, 1.0), "pos": (-1.0, 3.0, 3.0)},
     },
     "COMIC_POP": {
-        "label": "Comic - Pop",
+        "label": "Comic Pop",
         "world_color": (0.2, 0.2, 0.25),
         "world_strength": 0.4,
         "env_mix": 0.0,
@@ -125,7 +125,7 @@ SCENARIOS = {
         "rim": {"energy": 900, "color": (1.0, 0.15, 0.1), "pos": (-1.0, 3.0, 2.5)},
     },
     "PASTEL_DREAM": {
-        "label": "Pastel - Dream",
+        "label": "Pastel Dream",
         "world_color": (1.0, 0.8, 0.9),
         "world_strength": 1.0,
         "env_mix": 0.0,
@@ -158,7 +158,7 @@ SCENARIOS = {
         "rim": {"energy": 600, "color": (0.3, 0.85, 0.9), "pos": (-1.0, 3.0, 2.5)},
     },
     "HORROR_GREEN": {
-        "label": "Horror - Green",
+        "label": "Horror Green",
         "world_color": (0.02, 0.06, 0.02),
         "world_strength": 0.1,
         "env_mix": 0.0,
@@ -180,7 +180,7 @@ SCENARIOS = {
         "rim": {"energy": 60, "color": (0.6, 0.25, 0.05), "pos": (-1.0, 3.0, 1.5)},
     },
     "SCI_FI_ICE": {
-        "label": "Sci-Fi - Ice",
+        "label": "Sci-Fi Ice",
         "world_color": (0.6, 0.8, 1.0),
         "world_strength": 0.5,
         "env_mix": 0.0,
@@ -191,7 +191,7 @@ SCENARIOS = {
         "rim": {"energy": 800, "color": (0.5, 1.0, 1.0), "pos": (-1.0, 3.0, 2.5)},
     },
     "DESERT_NOON": {
-        "label": "Desert - Noon",
+        "label": "Desert Noon",
         "world_color": (0.95, 0.85, 0.6),
         "world_strength": 1.2,
         "env_mix": 0.0,
@@ -202,7 +202,7 @@ SCENARIOS = {
         "rim": {"energy": 200, "color": (1.0, 1.0, 0.9), "pos": (-1.0, 3.0, 3.0)},
     },
     "VINTAGE_FILM": {
-        "label": "Vintage - Film",
+        "label": "Vintage Film",
         "world_color": (0.5, 0.45, 0.38),
         "world_strength": 0.8,
         "env_mix": 0.0,
@@ -213,7 +213,7 @@ SCENARIOS = {
         "rim": {"energy": 300, "color": (0.9, 0.75, 0.5), "pos": (-1.0, 3.0, 2.5)},
     },
     "STAGE_SPOT": {
-        "label": "Stage - Spotlight",
+        "label": "Stage Spotlight",
         "world_color": (0.01, 0.01, 0.012),
         "world_strength": 0.05,
         "env_mix": 0.0,
@@ -235,7 +235,7 @@ SCENARIOS = {
         "rim": {"energy": 450, "color": (0.5, 0.6, 1.0), "pos": (-1.0, 3.0, 2.5)},
     },
     "FOREST_CANOPY": {
-        "label": "Forest - Canopy",
+        "label": "Forest Canopy",
         "world_color": (0.3, 0.5, 0.25),
         "world_strength": 0.6,
         "env_mix": 0.0,
@@ -344,21 +344,3 @@ DEFAULT_SHADOW_STYLE = "SOFT"
 
 def get_shadow_style(key):
     return SHADOW_STYLES.get(key, SHADOW_STYLES[DEFAULT_SHADOW_STYLE])
-
-
-# One-click presets: a look plus a shadow style. Picking one sets both; the
-# two can still be changed independently afterwards.
-PRESET_BUNDLES = {
-    "CARTOON_HALFTONE": {"label": "Cartoon Halftone", "look": "CARTOON_DAY", "style": "HALFTONE_CEL"},
-    "COMIC_BOOK": {"label": "Comic Book", "look": "COMIC_POP", "style": "COMIC_HALFTONE"},
-    "NOIR_PRINT": {"label": "Noir Print", "look": "NOIR", "style": "HALFTONE_CEL"},
-    "NEWSPRINT_VINTAGE": {"label": "Newsprint Vintage", "look": "VINTAGE_FILM", "style": "HALFTONE_SOFT"},
-    "ANIME_CEL": {"label": "Anime Cel", "look": "ANIME_FLAT", "style": "CEL_CRISP"},
-    "SUNSET_TOON": {"label": "Sunset Toon", "look": "CARTOON_SUNSET", "style": "CEL_CRISP"},
-    "STAGE_SHADOW": {"label": "Stage Shadow", "look": "STAGE_SPOT", "style": "KEY_ONLY"},
-}
-
-PRESET_ITEMS = [("NONE", "Custom", "Pick a look and shadow style yourself")] + [
-    (k, v["label"], f"{v['label']}: {SCENARIOS[v['look']]['label']} look, {SHADOW_STYLES[v['style']]['label']} shadows")
-    for k, v in PRESET_BUNDLES.items()
-]

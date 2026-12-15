@@ -14,9 +14,8 @@ from bpy.props import (
 from .presets import (
     SCENARIO_ITEMS,
     SHADOW_ITEMS,
+    DEFAULT_SCENARIO,
     DEFAULT_SHADOW_STYLE,
-    PRESET_ITEMS,
-    PRESET_BUNDLES,
     get_scenario,
 )
 from .nodes import apply_world_settings
@@ -156,14 +155,6 @@ def _on_morph(self, context):
     _apply_all(self, context)
 
 
-def _on_preset(self, context):
-    if self.preset == "NONE":
-        return
-    bundle = PRESET_BUNDLES[self.preset]
-    self.scenario = bundle["look"]
-    self.shadow_style = bundle["style"]
-
-
 class GafferScenario(bpy.types.PropertyGroup):
     name: StringProperty(name="Name")
     world_color: FloatVectorProperty(name="World Color", subtype='COLOR', size=3, min=0, max=1, default=(0.8, 0.8, 0.8))
@@ -187,12 +178,6 @@ class GafferScenario(bpy.types.PropertyGroup):
 
 
 class GafferSettings(bpy.types.PropertyGroup):
-    preset: EnumProperty(
-        name="Preset",
-        items=PRESET_ITEMS,
-        default="NONE",
-        update=_on_preset,
-    )
     scenario: EnumProperty(
         name="Scenario",
         items=SCENARIO_ITEMS,
@@ -248,6 +233,82 @@ class GafferSettings(bpy.types.PropertyGroup):
     gp_use_lights: BoolProperty(name="Use Lights", description="Let the Gaffer light rig shade the strokes", default=True, update=_apply_gp)
     gp_blend_mode: EnumProperty(name="Blend Mode", items=greasepencil.BLEND_MODES, default='REGULAR', update=_apply_gp)
     gp_show_in_front: BoolProperty(name="Show In Front", default=True, update=_apply_gp)
+
+
+# --- Reset -----------------------------------------------------------------
+# Each section resets only its own settings to the default look. The Scenario
+# Library is saved data and is never reset.
+
+RESET_SECTIONS = ("world", "rig", "lights", "morph", "grease_pencil")
+
+
+def reset_world(scene):
+    s = scene.gaffer
+    look = get_scenario(DEFAULT_SCENARIO)
+    s.world_color = look["world_color"]
+    s.world_strength = look["world_strength"]
+    s.world_rotation = look["rotation"]
+    s.env_mix = look["env_mix"]
+
+
+def reset_rig(scene):
+    rig = bpy.data.objects.get("Gaffer_Rig")
+    if rig is not None:
+        rig.location = (0.0, 0.0, 0.0)
+        rig.rotation_euler = (0.0, 0.0, 0.0)
+        rig.scale = (1.0, 1.0, 1.0)
+
+
+def reset_lights(scene):
+    s = scene.gaffer
+    look = get_scenario(DEFAULT_SCENARIO)
+    for role in ("key", "fill", "rim"):
+        setattr(s, f"{role}_energy", look[role]["energy"])
+        setattr(s, f"{role}_color", look[role]["color"])
+        setattr(s, f"{role}_offset", look[role]["pos"])
+
+
+def reset_morph(scene):
+    s = scene.gaffer
+    s.morph_target = s.bl_rna.properties["morph_target"].default
+    if s.morph != 0.0:
+        s.morph = 0.0
+
+
+def reset_grease_pencil(scene):
+    s = scene.gaffer
+    s.gp_layer_opacity = 1.0
+    s.gp_stroke_radius = 0.0
+    s.gp_tint_color = (1.0, 1.0, 1.0)
+    s.gp_colorize = 1.0
+    s.gp_use_lights = True
+    s.gp_blend_mode = 'REGULAR'
+    s.gp_show_in_front = True
+
+
+_SECTION_RESETS = {
+    "world": reset_world,
+    "rig": reset_rig,
+    "lights": reset_lights,
+    "morph": reset_morph,
+    "grease_pencil": reset_grease_pencil,
+}
+
+
+def reset_section(scene, section):
+    _SECTION_RESETS[section](scene)
+    _apply_all(None, bpy.context)
+
+
+def reset_all(scene):
+    s = scene.gaffer
+    # The default look also sets the world, rig and light values.
+    s.scenario = DEFAULT_SCENARIO
+    s.shadow_style = DEFAULT_SHADOW_STYLE
+    s.intensity = 1.0
+    s.temperature = 6500.0
+    for section in RESET_SECTIONS:
+        reset_section(scene, section)
 
 
 CLASSES = (GafferScenario, GafferSettings)

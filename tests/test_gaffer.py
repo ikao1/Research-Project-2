@@ -234,18 +234,10 @@ amt = shadow_amount(key_rgb, key_alpha, 0.4)
 assert amt[0, 0] == 0.0 and abs(amt[0, 1] - 1.0) < 1e-6, amt
 assert amt[1, 0] == 0.0, 'backdrop must never be shadow'
 
-# --- one-click preset bundles --------------------------------------------
-from gaffer.presets import PRESET_BUNDLES, SHADOW_STYLES as _styles
-assert len(PRESET_BUNDLES) >= 6, len(PRESET_BUNDLES)
-for bundle_name, bundle in PRESET_BUNDLES.items():
-    s.preset = bundle_name
-    assert s.scenario == bundle['look'], (bundle_name, 'look')
-    assert s.shadow_style == bundle['style'], (bundle_name, 'style')
-    assert bundle['style'] in _styles
-s.preset = 'NONE'
+# --- the Preset option is gone; look and shadow style are set separately --
+assert not hasattr(s, 'preset'), 'the Preset option was removed'
 s.scenario = 'SOFT_STUDIO'
 s.shadow_style = 'SOFT'
-print('bundles ok:', len(PRESET_BUNDLES))
 
 # --- Render Still writes a file; halftone styles post-process it ---------
 import tempfile
@@ -280,6 +272,109 @@ assert render_scene.render.image_settings.media_type == old_media
 assert render_scene.render.image_settings.file_format == old_fmt
 render_scene.render.resolution_x, render_scene.render.resolution_y = old_res
 s.shadow_style = 'SOFT'
+
+# --- scenario labels: clean names, IDs unchanged --------------------------
+assert not any(' - ' in v['label'] for v in SCENARIOS.values()), 'old hyphen labels'
+assert SCENARIOS['CARTOON_DAY']['label'] == 'Toon Day'
+
+# --- icons: every name used by the panel exists in this Blender version ---
+from gaffer.ui import ICONS
+valid_icons = set(bpy.types.UILayout.bl_rna.functions['prop'].parameters['icon'].enum_items.keys())
+bad_icons = {k: v for k, v in ICONS.items() if v not in valid_icons}
+assert not bad_icons, bad_icons
+
+# --- reset: all sections return to the default look -----------------------
+from gaffer.presets import DEFAULT_SCENARIO
+default_look = SCENARIOS[DEFAULT_SCENARIO]
+rig_obj = bpy.data.objects['Gaffer_Rig']
+s.scenario = 'NEON_NIGHT'
+s.shadow_style = 'CEL_CRISP'
+s.intensity = 2.0
+s.temperature = 4000.0
+s.key_energy = 123.0
+s.world_strength = 3.0
+rig_obj.location = (1.0, 2.0, 3.0)
+bpy.ops.gaffer.reset_all()
+assert s.scenario == DEFAULT_SCENARIO, s.scenario
+assert s.shadow_style == 'SOFT', s.shadow_style
+assert close(s.intensity, 1.0) and close(s.temperature, 6500.0)
+assert close(s.key_energy, default_look['key']['energy'], 0.1), s.key_energy
+assert close(s.world_strength, default_look['world_strength'], 1e-3), s.world_strength
+assert all(close(v, 0.0, 1e-4) for v in rig_obj.location), tuple(rig_obj.location)
+assert close(s.morph, 0.0)
+
+# one section only: lights reset, world untouched
+s.key_energy = 111.0
+s.world_strength = 3.0
+bpy.ops.gaffer.reset_section(section='lights')
+assert close(s.key_energy, default_look['key']['energy'], 0.1), s.key_energy
+assert close(s.world_strength, 3.0, 1e-3), 'other sections must be untouched'
+
+# rig section moves the rig back to the origin
+rig_obj.location = (1.0, 2.0, 3.0)
+bpy.ops.gaffer.reset_section(section='rig')
+assert all(close(v, 0.0, 1e-4) for v in rig_obj.location), tuple(rig_obj.location)
+
+# grease pencil section resets the panel values and the targeted layer
+s.gp_layer_opacity = 0.2
+bpy.ops.gaffer.reset_section(section='grease_pencil')
+assert close(s.gp_layer_opacity, 1.0), s.gp_layer_opacity
+assert close(gp.data.layers[1].opacity, 1.0, 1e-3), gp.data.layers[1].opacity
+
+# the scenario library survives a reset
+saved_before = len(s.saved_scenarios)
+bpy.ops.gaffer.reset_all()
+assert len(s.saved_scenarios) == saved_before, 'reset must not delete saved looks'
+print('reset ok')
+
+# --- panel draw code runs and uses real property and icon names -----------
+# A stand-in layout records every call. Blender only draws the Gaffer tab when
+# a window is open, so this exercises the same code without one.
+import types
+from gaffer import ui
+
+class _FakeLayout:
+    def __init__(self, calls):
+        self.calls = calls
+
+    def _rec(self, kind, *args, **kwargs):
+        self.calls.append((kind, args, kwargs))
+
+    def row(self, **kw):
+        self._rec('row', **kw)
+        return _FakeLayout(self.calls)
+    column = box = row
+
+    def label(self, *args, **kw):
+        self._rec('label', *args, **kw)
+
+    def prop(self, data, prop, **kw):
+        self._rec('prop', prop, **kw)
+        assert hasattr(data, prop), ('unknown property', prop)
+
+    def operator(self, idname, **kw):
+        self._rec('operator', idname, **kw)
+        return types.SimpleNamespace()
+
+    def separator(self, **kw):
+        self._rec('separator', **kw)
+
+    def template_list(self, *args, **kw):
+        self._rec('template_list', *args, **kw)
+
+panel_calls = []
+for cls in ui.CLASSES:
+    if not issubclass(cls, bpy.types.Panel):
+        continue
+    fake = types.SimpleNamespace(layout=_FakeLayout(panel_calls))
+    if hasattr(cls, 'draw_header'):
+        cls.draw_header(fake, bpy.context)
+    cls.draw(fake, bpy.context)
+used_icons = {kw['icon'] for (_k, _a, kw) in panel_calls if 'icon' in kw}
+bad_used = {i for i in used_icons if i not in valid_icons}
+assert not bad_used, bad_used
+assert len(panel_calls) > 40, len(panel_calls)
+print('panels draw ok:', len(panel_calls), 'calls')
 
 # --- viewport: Gaffer scenes open in Rendered shading --------------------
 from gaffer.operators import set_rendered_everywhere

@@ -10,6 +10,7 @@ from .presets import get_scenario, get_shadow_style
 from .color_grade import grade_from_image
 from .halftone import halftone_file
 from . import greasepencil
+from . import properties
 
 
 def set_live_preview(context):
@@ -35,7 +36,7 @@ def set_live_preview(context):
 def set_rendered_everywhere():
     """Switch every 3D viewport in every open window to Rendered shading.
 
-    Solid shading ignores scene lights and the world, so slider and preset
+    Solid shading ignores scene lights and the world, so slider and look
     changes are invisible there. Gaffer scenes open in Rendered shading.
     """
     for win in bpy.context.window_manager.windows:
@@ -410,6 +411,40 @@ class GAFFER_OT_render_still(bpy.types.Operator):
         return {'FINISHED'}
 
 
+class GAFFER_OT_reset_all(bpy.types.Operator):
+    bl_idname = "gaffer.reset_all"
+    bl_label = "Reset All"
+    bl_description = "Reset every Gaffer section to the default look (Soft Studio). The Scenario Library is kept"
+    bl_options = {'REGISTER', 'UNDO'}
+
+    def execute(self, context):
+        properties.reset_all(context.scene)
+        self.report({'INFO'}, "Gaffer reset to defaults")
+        return {'FINISHED'}
+
+
+class GAFFER_OT_reset_section(bpy.types.Operator):
+    bl_idname = "gaffer.reset_section"
+    bl_label = "Reset Section"
+    bl_description = "Reset this section to the default look"
+    bl_options = {'REGISTER', 'UNDO'}
+
+    section: bpy.props.EnumProperty(
+        name="Section",
+        items=(
+            ("world", "World", ""),
+            ("rig", "Rig", ""),
+            ("lights", "Lights", ""),
+            ("morph", "Morph", ""),
+            ("grease_pencil", "Grease Pencil", ""),
+        ),
+    )
+
+    def execute(self, context):
+        properties.reset_section(context.scene, self.section)
+        return {'FINISHED'}
+
+
 CLASSES = (
     GAFFER_OT_build,
     GAFFER_OT_apply_scenario,
@@ -423,6 +458,8 @@ CLASSES = (
     GAFFER_OT_gp_create,
     GAFFER_OT_gp_add_layer,
     GAFFER_OT_render_still,
+    GAFFER_OT_reset_all,
+    GAFFER_OT_reset_section,
 )
 
 
