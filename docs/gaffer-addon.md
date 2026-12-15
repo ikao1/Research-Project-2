@@ -1,6 +1,6 @@
 # Gaffer Blender Addon
 
-Version 0.2.0.
+Version 0.4.0.
 
 ## Install
 1. Zip or copy `gaffer/` into Blender addons.
@@ -11,14 +11,16 @@ Version 0.2.0.
 ## GUI -> Nodes/Rig
 All controls drive nodes/lights directly through property update callbacks/operators:
 
-- **Build / Refresh Gaffer**: creates managed world nodes (`GAFFER_*`) and rig objects (`Gaffer_Rig`, Key/Fill/Rim). Rebuild is idempotent.
-- **Scenario**: applies preset values into scene properties, which update world background/contrast/mapping/mix nodes and light emission nodes.
-- **Intensity/Temperature/Contrast**: live node/light updates.
-- **World**: color, strength, rotation, env/sky mix drive world nodes.
-- **Rig**: location/rotation/scale control rig empty and light offsets; lights track rig center.
-- **Lights**: per-light energy/color/offset drive emission nodes and light data.
+- **Build / Refresh Gaffer**: creates managed world nodes (`GAFFER_*`) and rig objects (`Gaffer_Rig`, Key/Fill/Rim). Rebuild is idempotent and keeps the rig where it is.
+- **Scenario**: applies preset values into scene properties, which update the world nodes and light data.
+- **Intensity**: scales world strength and all light energy.
+- **Temperature**: tints the lights (6500 K is neutral; lower is warmer, higher is cooler).
+- **Contrast**: contrast around a 0.5 pivot (1.0 is neutral; higher is punchier).
+- **World**: color, strength, rotation (sun azimuth of the sky), and Env/Sky mix (0 = solid color, 1 = sky).
+- **Rig**: the `Gaffer_Rig` empty owns its location, rotation and scale. Move it in the viewport (G/R/S) or from the Rig panel; the lights are parented to it and aim at it, so they re-aim as it moves. Slider changes never reset its transform.
+- **Lights**: per-light energy/color/offset drive light data and emission nodes.
 - **Scenario Library**: save/load/delete named snapshots of current settings.
-- **Morph / Grade**: morph interpolates between current scenario and target; Grade From Reference samples a Blender image and drives colors/contrast.
+- **Morph / Grade**: morph interpolates from the current scenario to the morph target (0 = scenario, 1 = target). Grade From Reference samples a Blender image and drives world/light colors and contrast.
 - **Live Preview**: switches 3D viewports to Rendered shading with scene lights/world so slider changes are visible immediately (also applied on Build/Refresh). Material Preview ignores scene lights/world, which can make the controls appear to do nothing.
 
 ## Grease Pencil
@@ -29,9 +31,51 @@ The **Grease Pencil** sub-panel targets a Grease Pencil object and drives its la
 - **Opacity**, **Thickness Offset** (`radius_offset`), **Stroke Color** + **Colorize** (`tint_color`/`tint_factor`), **Blend Mode**, **Use Lights**, **Show In Front**.
 - Picking a Stroke Color auto-sets Colorize to 1; Use Lights lets the Gaffer rig shade the strokes.
 
+## Presets
+Three layers, all independent except where a bundle sets them together.
+
+- **Preset** (top dropdown): one-click bundle that sets a look and a shadow style. "Custom" leaves both as they are.
+- **Scenario** (the look): world color/strength/rotation and key/fill/rim colors, energies and positions. 21 looks: the six classic ones (Golden Hour, Neon Night, Soft Studio, Overcast, Dramatic, Moonlit) plus 15 stylized ones (Cartoon - Day, Cartoon - Sunset, Anime - Flat, Comic - Pop, Pastel - Dream, Noir, Teal & Orange, Horror - Green, Candlelight, Sci-Fi - Ice, Desert - Noon, Vintage - Film, Stage - Spotlight, Blue Hour, Forest - Canopy).
+- **Shadow Style**: how the lights cast shadows. Changing the look keeps the shadow style.
+
+| Shadow style | What it does |
+|---|---|
+| Soft | Default soft shadows from every light |
+| Cel Crisp | Hard, crisp shadow edges (cartoon cel look) |
+| Hard Key, Soft Fill | Crisp key shadow, soft fill and rim |
+| Key Shadow Only | Only the key casts shadows |
+| Diffuse Wrap | Very soft, wrapped shadows |
+| Shadowless Flat | No shadows, lights only |
+| Halftone Cel | Cel Crisp lights plus a halftone dot pass on renders |
+| Halftone Soft | Soft lights plus a fine halftone dot pass on renders |
+| Comic Halftone | Key-only crisp shadows plus coarse dots on renders |
+
+Shadow styles set each light's area size (penumbra), shadow edge filter, jitter and whether it casts.
+
+**Preset bundles:** Cartoon Halftone, Comic Book, Noir Print, Newsprint Vintage, Anime Cel, Sunset Toon, Stage Shadow.
+
+## Render Still and halftone
+The halftone shadow styles only change renders, not the viewport. Use **Render Still** in the panel (or `bpy.ops.gaffer.render_still(filepath=...)`).
+
+- Render Still renders the current look and writes a PNG.
+- For a halftone style it also renders a second key-only pass (fill, rim and world off, transparent background). A pixel counts as shadow when that pass is dark on a surface, so dots land on cast shadows and the shadow side of forms, not on the backdrop.
+- Dots grow with shadow depth in square cells. The cell size scales with image height.
+
+Limitations: the halftone is a post-process on the rendered file, so it does not show in the live viewport. Its shadow mask comes from the key light only; it does not cover multi-light shadows or specular detail.
+
 ## Managed Node Graph (World)
-`TexCoord -> Mapping -> (Env Tex, Sky Tex) -> Mix -> Gamma(Contrast) -> Background -> World Output`
-GUI writes values to Background strength/color, Mix factor, Gamma, Mapping rotation. No manual node editing required.
+`Color (RGB) + Sky -> Mix (Factor = Env/Sky Mix) -> Contrast (x k + offset) -> Clamp (>= 0) -> Background -> World Output`
+GUI writes values to the Color node, Background strength, Mix factor, Contrast constants, and the Sky's sun rotation. No manual node editing required.
+
+## Demo
+`demo/make_demo.py` builds a neutral demo scene (floor, sphere, cube, monkey, chrome torus, camera), renders a still per scenario, renders a scenario graded from a generated reference image, and encodes a morph video with the rig orbiting.
+
+```bash
+/Applications/Blender.app/Contents/MacOS/Blender --background --factory-startup --python demo/make_demo.py
+# quick check: add -- --quick
+```
+
+Outputs go to `demo/out/`: `stills/*.png`, `gaffer_morph.mp4`, `gaffer_demo.blend`. Blender's built-in FFmpeg writes the video, so no system ffmpeg is needed.
 
 ## Test
 ```bash
