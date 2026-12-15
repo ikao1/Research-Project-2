@@ -90,6 +90,8 @@ Blender captures its own window, so no macOS screen-recording permission is need
 
 ## Results
 
+Morph video (16 seconds, cycles through Golden Hour, Neon Night, Soft Studio, Dramatic, Moonlit and Overcast, with the rig orbiting): [`demo/out/gaffer_morph.mp4`](demo/out/gaffer_morph.mp4)
+
 Each look rendered with the default shadows (`demo/out/stills/`):
 
 | Soft Studio | Golden Hour | Neon Night |
